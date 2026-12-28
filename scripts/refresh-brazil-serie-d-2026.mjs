@@ -1,4 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { writeSnapshotAtomically } from "./roster-sync-utils.mjs";
 
 const FILE = "src/data/brazil-2026/serie-d.ts";
 const BASE = "https://tmapi-alpha.transfermarkt.technology";
@@ -7,7 +8,7 @@ const headers = {
   "Accept-Language": "pt-BR",
   "User-Agent": "Mozilla/5.0 (Vestiario90 Serie D sync)",
 };
-const POSITION = { GOL:"GOL", ZAG:"ZAG", LD:"LD", LE:"LE", VOL:"VOL", MC:"MC", MEI:"MEI", PD:"PD", PE:"PE", CA:"ATA", SA:"ATA", MD:"PD" };
+const POSITION = { GK:"GOL", GOL:"GOL", CB:"ZAG", ZAG:"ZAG", RB:"LD", LD:"LD", LB:"LE", LE:"LE", DM:"VOL", VOL:"VOL", CM:"MC", MC:"MC", AM:"MEI", MEI:"MEI", RW:"PD", PD:"PD", RM:"PD", MD:"PD", LW:"PE", PE:"PE", CF:"ATA", CA:"ATA", SS:"ATA", SA:"ATA", ST:"ATA" };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const uniq = (values) => [...new Set(values.map(String).filter(Boolean))];
 
@@ -58,16 +59,21 @@ function parseCurrentClubs(source) {
   return JSON.parse(source.slice(jsonStart, end));
 }
 
-function playerRow(player) {
+function playerRow(player, previous) {
   const age = player?.lifeDates?.age;
   if (typeof age !== "number") return null;
+  const shortPosition = player?.attributes?.position?.shortName;
+  const position = POSITION[shortPosition];
+  if (!position) throw new Error(`Serie D position not mapped: ${shortPosition ?? "missing"} (${player?.name ?? player?.id})`);
   const raw = player?.marketValueDetails?.current?.value;
-  const marketValueEur = typeof raw === "number" && raw > 0 ? raw : null;
-  const marketValueUpdated = player?.marketValueDetails?.current?.determined;
+  const marketValueEur = typeof raw === "number" && raw > 0 ? raw : previous?.marketValueEur ?? null;
+  const marketValueUpdated = typeof raw === "number" && raw > 0
+    ? player?.marketValueDetails?.current?.determined
+    : previous?.marketValueUpdated;
   return {
     transfermarktId: String(player.id),
     name: String(player.name ?? "").trim(),
-    position: POSITION[player?.attributes?.position?.shortName] ?? "MC",
+    position,
     age,
     marketValueEur,
     ...(marketValueUpdated && marketValueEur !== null ? { marketValueUpdated } : {}),
@@ -90,7 +96,7 @@ await mapLimit(currentClubs, 6, async (club) => {
   try {
     const response = await api(`club/${clubId}/squad`);
     const ids = uniq((response?.data?.squad ?? []).map((item) => item?.playerId));
-    if (ids.length < 10) throw new Error(`only ${ids.length} squad players returned`);
+    if (ids.length < 18) throw new Error(`only ${ids.length} squad players returned`);
     squadByClub.set(clubId, ids);
     ids.forEach((id) => allPlayerIds.add(id));
     console.log("squad", club.name, ids.length);
@@ -121,13 +127,14 @@ const clubs = currentClubs.map((club) => {
   const squadIds = squadByClub.get(clubId);
   if (!squadIds) return club;
 
+  const previousById = new Map(club.players.map((player) => [String(player.transfermarktId), player]));
   const players = squadIds
     .map((id) => profiles.get(id))
     .filter(Boolean)
-    .map(playerRow)
+    .map((player) => playerRow(player, previousById.get(String(player.id))))
     .filter(Boolean);
 
-  if (players.length < 10) {
+  if (players.length < 18 || players.length !== squadIds.length) {
     errors.push({ clubId, club: club.name, stage: "profiles", error: `only ${players.length}/${squadIds.length} player profiles resolved; previous roster preserved` });
     return club;
   }
@@ -145,6 +152,9 @@ const totalPlayers = clubs.reduce((sum, club) => sum + club.players.length, 0);
 if (clubs.length !== 96 || totalPlayers < 1800) {
   throw new Error(`Serie D coverage guard failed: ${clubs.length} clubs / ${totalPlayers} players`);
 }
+if (refreshedClubs === 0) {
+  throw new Error("Serie D source returned no usable club updates; previous snapshot and timestamp preserved");
+}
 
 const snapshot = todaySaoPaulo();
 const output = [
@@ -155,5 +165,5 @@ const output = [
   "",
 ].join("\n");
 
-await writeFile(FILE, output);
+await writeSnapshotAtomically(FILE, output);
 console.log("DONE Serie D", { clubs: clubs.length, players: totalPlayers, refreshedClubs, fallbackClubs: clubs.length - refreshedClubs, errors: errors.length, snapshot });

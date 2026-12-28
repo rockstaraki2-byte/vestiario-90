@@ -12,6 +12,16 @@ export type CompetitionTableRow={
  points:number;
 };
 
+export function competitionProgressLabel(tournament:WorldTournamentState,match?:WorldCompetitionMatch){
+ if(!match)return tournament.currentStage;
+ if(match.tableStage){
+  const total=new Set(tournament.matches.filter(item=>item.stage===match.stage&&item.tableStage&&item.matchday!==undefined).map(item=>item.matchday)).size;
+  return `${match.stage} • Rodada ${match.matchday??1} de ${Math.max(1,total)}`;
+ }
+ const stage=tournament.definition.stages.find(item=>item.name===match.stage);
+ return stage?.legs===2?`${match.stage} • ${match.leg??1}º jogo de 2`:match.stage;
+}
+
 export function competitionTable(tournament:WorldTournamentState,stage:string,focusClubId?:string):CompetitionTableRow[]{
  const all=tournament.matches.filter(match=>match.stage===stage&&match.tableStage);
  const focus=focusClubId?tournament.participants.find(participant=>participant.activeClubId===focusClubId):undefined;

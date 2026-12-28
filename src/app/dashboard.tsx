@@ -23,6 +23,7 @@ import NationalTeamView from "./national-team-view";
 import NewsCenterView from "./news-center-view";
 import GameSettingsView from "./game-settings-view";
 import CompetitionCenterView from "./competition-center-view";
+import { competitionProgressLabel } from "./competition-view-model";
 import { AdvanceDaysOverlay, PostMatchRoundView } from "./matchday-flow-ui";
 import { buildParallelRoundMatches } from "./matchday-context";
 import { DataHubDecisionStrip, FM_MOBILE_PRIMARY, FmContextBar, FmMobileMenu, FmSidebarNav, FmSpecialView, ManagerPortal } from "./fm-experience";
@@ -77,6 +78,7 @@ export default function Dashboard(){
   useEffect(()=>{const onPopState=(event:PopStateEvent)=>{const state=event.state as {v90?:boolean;screen?:"menu"|"game";active?:string}|null;if(!state?.v90||!state.screen)return;const nextActive=state.active??"Visão geral";lastNavigationKey.current=`${state.screen}:${nextActive}`;setMoreOpen(false);setMatch(null);if(!liveMatch)setActiveCupMatchId(null);setScreen(state.screen);setActive(nextActive)};window.addEventListener("popstate",onPopState);return()=>window.removeEventListener("popstate",onPopState)},[liveMatch]);
 
   const league=season.league,competition=professionalCompetitionById(season.competitionId??league.competitionId??"BRA1"),totalRounds=league.totalRounds??Math.max(...league.fixtures.map(f=>f.round),38),todayFixture=getTodayUserFixture(season),todayCup=getTodayUserCupMatch(season),club=getSelectedClub(season),employed=season.career.status==="Empregado",standings=sortedStandings(league),currentFixture=getCurrentUserFixture(season),nextClubCommitmentForDashboard=nextClubCommitment(season),todayCupContext=todayCup?getCupMatchContext(season,todayCup.match.id):undefined,scheduledCupContext=nextClubCommitmentForDashboard?.kind==="cup"?getCupMatchContext(season,nextClubCommitmentForDashboard.id):undefined,activeCupContext=activeCupMatchId?getCupMatchContext(season,activeCupMatchId):undefined,cupContext=todayCupContext??activeCupContext??scheduledCupContext,scheduledLeagueFixture=nextClubCommitmentForDashboard?.kind==="league"?getUserFixtures(season).find(fixture=>fixture.id===nextClubCommitmentForDashboard.id):undefined,matchFixture=scheduledLeagueFixture??(cupContext?undefined:currentFixture),matchCompetitionName=cupContext?.tournament.definition.shortName??competition.name,opponent=cupContext?(cupContext.userSide==="home"?cupContext.away:cupContext.home):matchFixture?league.clubs.find(c=>c.id===(matchFixture.homeClubId===club.id?matchFixture.awayClubId:matchFixture.homeClubId)):undefined,pendingEvents=pendingWorldEvents(season.livingWorld),unreadEvents=season.livingWorld.inbox.filter(event=>event.unread&&!event.resolved).length,latestNews=season.livingWorld.news.slice(0,6);
+  const headerCupContext=active==="Táticas"?cupContext:activeCupContext??todayCupContext,headerCompetitionName=headerCupContext?.tournament.definition.shortName??competition.name,headerProgress=headerCupContext?competitionProgressLabel(headerCupContext.tournament,headerCupContext.match):`RODADA ${season.currentRound} DE ${totalRounds}`;
   const bannerOffer=incomingOfferBanner(season);
   const activeLeagueFixtureId=activeCupMatchId?undefined:(todayFixture?.id??currentFixture?.id),parallelMatches=liveMatch&&activeLeagueFixtureId?buildParallelRoundMatches(season,activeLeagueFixtureId):[],socialFeed=(season.mediaWorld.trends??[]).slice(0,5).map(item=>({id:item.id,platform:item.platform,tag:item.tag,headline:item.headline})),completedRound=season.lastUserMatch?league.fixtures.find(f=>f.id===season.lastUserMatch?.fixtureId)?.round:undefined,completedRoundFixtures=completedRound?league.fixtures.filter(f=>f.round===completedRound):[];
 
@@ -130,13 +132,13 @@ export default function Dashboard(){
 
   const special=SPECIAL_SCREENS.has(active)?<FmSpecialView active={active} season={season} onNavigate={navigate} onPreferencesChange={handlePreferencesChange} onRespondIncomingOffer={handleIncomingOfferResponse}/>:null;
   return <div className={styles.shell}>
-    <aside className={styles.sidebar}><div className={styles.brand}><span>V90</span><div><b>VESTIÁRIO</b><small>90</small></div></div><nav><FmSidebarNav active={active} onNavigate={navigate} pendingEvents={pendingEvents.length}/></nav><button className={styles.clubCard} onClick={()=>navigate("Clube")}>{employed?<ClubLogo club={club} size={38}/>:<BriefcaseBusiness size={28}/>}<div><b>{employed?club.name:"Sem clube"}</b><small>{employed?`${active==="Táticas"?matchCompetitionName:competition.name} • ${season.year}`:"Disponível no mercado"}</small></div><ChevronRight size={17}/></button><button className={styles.settings} onClick={()=>setScreen("menu")}><Settings size={18}/> Menu principal</button><div className={styles.manager}><CircleUserRound/><div><b>Raul Soares</b><small>{employed?"Treinador principal":"Sem clube • mercado aberto"}</small></div></div></aside>
+    <aside className={styles.sidebar}><div className={styles.brand}><span>V90</span><div><b>VESTIÁRIO</b><small>90</small></div></div><nav><FmSidebarNav active={active} onNavigate={navigate} pendingEvents={pendingEvents.length}/></nav><button className={styles.clubCard} onClick={()=>navigate("Clube")}>{employed?<ClubLogo club={club} size={38}/>:<BriefcaseBusiness size={28}/>}<div><b>{employed?club.name:"Sem clube"}</b><small>{employed?`${headerCompetitionName} • ${season.year}`:"Disponível no mercado"}</small></div><ChevronRight size={17}/></button><button className={styles.settings} onClick={()=>setScreen("menu")}><Settings size={18}/> Menu principal</button><div className={styles.manager}><CircleUserRound/><div><b>Raul Soares</b><small>{employed?"Treinador principal":"Sem clube • mercado aberto"}</small></div></div></aside>
     <main className={styles.main}>
       <header className={styles.topbar}>
         <div className={styles.mobileBrand}>V90</div>
         <div className={styles.season}>
-          <span>{employed ? active==="Táticas"?matchCompetitionName:competition.name : "Mercado de Treinadores"} • Temporada {season.year}</span>
-          <b>{season.completed ? "TEMPORADA ENCERRADA" : `RODADA ${season.currentRound} DE ${totalRounds}`} • {formatDate(season.currentDate)}</b>
+          <span>{employed ? headerCompetitionName : "Mercado de Treinadores"} • Temporada {season.year}</span>
+          <b>{season.completed ? "TEMPORADA ENCERRADA" : headerProgress.toUpperCase()} • {formatDate(season.currentDate)}</b>
         </div>
         <div className={styles.headerSchedule}>
           <div><CalendarDays size={16}/><span><small>DATA DO SAVE</small><b>{formatDate(season.currentDate)}</b></span></div>
@@ -158,7 +160,7 @@ export default function Dashboard(){
       {advancing&&<AdvanceDaysOverlay date={formatDate(advanceStatus.date||season.currentDate)} reason={`${advanceStatus.reason} • Toque em PARAR AVANÇO no topo para interromper.`} news={advanceStatus.news}/>}      
       <section className={styles.content}>
         <FmContextBar season={season} active={active} onNavigate={navigate}/>
-        {active!=="Visão geral"&&<div className={styles.welcome}><div><p>{`V90 • ${(active==="Táticas"?matchCompetitionName:competition.name).toUpperCase()}`}</p><h1>{active}</h1><span>{`Temporada ${season.year} • ${employed?club.name:"Sem clube"}`}</span></div><button onClick={()=>navigate("Calendário")}><CalendarDays size={17}/> Ver calendário</button></div>}
+        {active!=="Visão geral"&&<div className={styles.welcome}><div><p>{`V90 • ${headerCompetitionName.toUpperCase()}`}</p><h1>{active==="Táticas"&&liveMatch?"Partida":active}</h1><span>{`Temporada ${season.year} • ${employed?club.name:"Sem clube"}`}</span></div><button onClick={()=>navigate("Calendário")}><CalendarDays size={17}/> Ver calendário</button></div>}
         {special?special:
         active==="Elenco"?<PlayerManagementView season={season} onToggleLineup={handleToggleLineup} onResult={({state:next,message})=>{persist(next);flash(message)}}/>:
         active==="Clube"?<ClubManagementView season={season} onOpenInbox={()=>navigate("Caixa de entrada")} onResult={({state:next,message})=>{persist(next);flash(message)}}/>:

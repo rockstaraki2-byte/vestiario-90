@@ -36,10 +36,14 @@ import TeamBadge from "./team-badge";
 
 const SPEED_MS: Record<MatchSpeed, number> = { slow: 1650, normal: 1050, fast: 420, very_fast: 150 };
 const SPEED_LABEL: Record<MatchSpeed, string> = { slow: "LENTO", normal: "NORMAL", fast: "RÁPIDO", very_fast: "MUITO RÁPIDO" };
+const GOAL_BANNER_MS: Record<MatchSpeed, number> = { slow: 7200, normal: 5500, fast: 2800, very_fast: 1400 };
+const GOAL_BANNER_MAX_AGE_MINUTES = 3;
 const POSITIONS = ["GOL", "LD", "ZAG", "LE", "VOL", "MC", "MEI", "PD", "PE", "ATA"];
 type MatchdayNews = { id: string; source: string; headline: string; summary?: string };
 type MatchdaySocial = { id: string; platform: string; tag: string; headline: string };
 type FeedItem = { id: string; event: MatchEvent; label: string; text: string };
+
+export function goalBannerDurationMs(speed: MatchSpeed) { return GOAL_BANNER_MS[speed]; }
 
 export default function LiveMatchView({
   session, home, away, defaultSpeed, assistantTeamTalks, showStaffAdvice, parallelMatches = [], news = [], social = [], onChange, onFinish,
@@ -62,6 +66,7 @@ export default function LiveMatchView({
   const [inId, setInId] = useState("");
   const [finishing, setFinishing] = useState(false);
   const [gamePlans, setGamePlans] = useState<SavedTacticPlan[]>([]);
+  const [expiredGoalKey, setExpiredGoalKey] = useState("");
 
   const userSide = session.userSide;
   const userClub = userSide === "home" ? home : away;
@@ -80,8 +85,11 @@ export default function LiveMatchView({
   const lineup = [...lineupIds].sort((a, b) => rank(a) - rank(b));
   const bench = [...benchIds].sort((a, b) => rank(a) - rank(b));
   const momentum = (userSide === "home" ? 1 : -1) * (session.momentumHome ?? 0);
-  const latestGoal = [...session.events].reverse().find(event => event.type === "goal");
-  const latestGoalKey = latestGoal ? String(session.events.lastIndexOf(latestGoal)) : "";
+  const latestGoalEvent = [...session.events].reverse().find(event => event.type === "goal");
+  const latestGoalIndex = latestGoalEvent ? session.events.lastIndexOf(latestGoalEvent) : -1;
+  const latestGoalKey = latestGoalEvent ? `${session.seed}:${latestGoalIndex}:${latestGoalEvent.minute}:${latestGoalEvent.text}` : "";
+  const latestGoalAge = latestGoalEvent ? session.currentMinute - latestGoalEvent.minute : Number.POSITIVE_INFINITY;
+  const latestGoal = latestGoalEvent && latestGoalAge <= GOAL_BANNER_MAX_AGE_MINUTES && latestGoalKey !== expiredGoalKey ? latestGoalEvent : undefined;
   const feedItems = useMemo(() => buildFeed(session.events, session.substitutions, byId), [session.events, session.substitutions, byId]);
   const phase = session.phase === "pre_match" ? "PRÉ-JOGO" : session.phase === "first_half" ? "1º TEMPO" : session.phase === "halftime" ? "INTERVALO" : session.phase === "second_half_window" ? "2º TEMPO" : "FIM DE JOGO";
   const goalsFor = userSide === "home" ? session.homeGoals : session.awayGoals;
@@ -112,6 +120,13 @@ export default function LiveMatchView({
     }, SPEED_MS[speed]);
     return () => window.clearTimeout(timer);
   }, [running, speed, session, home, away, onChange, required.length]);
+
+  useEffect(() => {
+    if (!latestGoalKey) return;
+    const key = latestGoalKey;
+    const timer = window.setTimeout(() => setExpiredGoalKey(key), goalBannerDurationMs(speed));
+    return () => window.clearTimeout(timer);
+  }, [latestGoalKey, speed]);
 
   useEffect(() => {
     if (!assistantTeamTalks || session.phase !== "halftime" || session.teamTalk) return;
@@ -174,7 +189,7 @@ export default function LiveMatchView({
       </div>
     </section>
 
-    {latestGoal && <section key={latestGoalKey} className={liveStyles.goalBanner} role="status" aria-live="assertive">
+    {latestGoal && <section key={latestGoalKey} className={liveStyles.goalBanner} style={{ animationDuration: `${goalBannerDurationMs(speed)}ms` }} role="status" aria-live="assertive">
       <span className={liveStyles.goalBall}>⚽</span>
       <div><b>GOOOOL • {latestGoal.minute}′</b><strong>{latestGoal.text}</strong><small>{home.shortName} {session.homeGoals} × {session.awayGoals} {away.shortName}</small></div>
     </section>}
@@ -190,7 +205,7 @@ export default function LiveMatchView({
           <div className={liveStyles.narrationList} aria-live="polite">
             {feedItems.slice().reverse().map(item => <article key={item.id} className={liveStyles[`event_${item.label}`]}>
               <time>{item.event.minute}′</time><span className={liveStyles.eventMark} aria-hidden="true">{eventMark(item.label)}</span>
-              <p><b>{item.text}</b>{item.event.xg !== undefined && item.label === "chance" && <small>xG {item.event.xg.toFixed(2)}</small>}</p>
+              <p><b>{item.text}</b></p>
             </article>)}
           </div>
         </section>
