@@ -7,14 +7,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "vitest run --config vitest.fast.config.mts",
+    "test:fast": "vitest run --config vitest.fast.config.mts",
+    "test:full": "vitest run",
     "test:stability": "vitest run --config vitest.stability.config.ts",
     "test:watch": "vitest"
   },
   "dependencies": {
     "lucide-react": "^1.41.0",
     "next": "16.3.4",
-    "phaser": "^4.2.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

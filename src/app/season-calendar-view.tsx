@@ -1,12 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronDown, Eye, Flag, Globe2, History, PauseCircle, Shield, Trophy, X } from "lucide-react";
 import { agendaRemainingFutureMatches, buildCalendarAgenda, compactAgendaMatches, type CalendarAgendaKind, type CalendarAgendaMatch } from "@/game-engine/calendar-agenda";
 import { nationalSpectatorResult, type NationalWorldFixture } from "@/game-engine/international-calendar";
 import type { SeasonState } from "@/game-engine/season";
 import styles from "./season-calendar-view.module.css";
+import TeamBadge from "./team-badge";
 
 type Scope="Meus jogos"|"Todos os jogos";
 type KindFilter="Tudo"|"Liga"|"Copas"|"Seleções";
@@ -55,7 +55,7 @@ function CompetitionCard({group,season,watchedId,nationalFixtures,onWatch}:{grou
 
 function MatchRow({item,fixture,season,watched,onWatch}:{item:CalendarAgendaMatch;fixture?:NationalWorldFixture;season:SeasonState;watched:boolean;onWatch?:()=>void}){const details=[item.stage,item.aggregate,item.decidedByPenalties?"Decidido nos pênaltis":undefined,item.rescheduledReason?`Reagendado${item.originalDate?` de ${dateLabel(item.originalDate)}`:""}`:undefined].filter(Boolean);return <article className={`${styles.matchRow} ${item.isUserClub?styles.userMatch:""}`}><div className={`${styles.team} ${styles.homeTeam}`}><span>{item.homeName}</span><TeamMark name={item.homeName} logo={item.homeLogo}/></div><div className={styles.scoreBox}><strong>{item.score??"VS"}</strong><small className={item.date===season.currentDate&&!item.played?styles.liveStatus:""}>{item.status}</small></div><div className={`${styles.team} ${styles.awayTeam}`}><TeamMark name={item.awayName} logo={item.awayLogo}/><span>{item.awayName}</span></div><div className={styles.matchMeta}><span>{details.join(" • ")}</span>{item.rescheduledReason&&<small>{item.rescheduledReason}</small>}{fixture&&onWatch&&<button className={watched?styles.watchActive:styles.watchButton} onClick={onWatch}><Eye/>{watched?"MARCADO":fixture.date<=season.currentDate?"ACOMPANHAR":"MARCAR"}</button>}</div></article>}
 
-function TeamMark({name,logo}:{name:string;logo?:string}){const initials=name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toUpperCase();return <span className={styles.teamMark}>{logo?<Image src={logo} alt={`Escudo ${name}`} width={30} height={30} sizes="30px"/>:<b>{initials||"—"}</b>}</span>}
+function TeamMark({name,logo}:{name:string;logo?:string}){return <TeamBadge className={styles.teamMark} name={name} src={logo} size={30}/>}
 
 function groupAgenda(matches:CalendarAgendaMatch[]):DateGroup[]{const dates=new Map<string,Map<string,CompetitionGroup>>();for(const item of matches){if(!dates.has(item.date))dates.set(item.date,new Map());const byCompetition=dates.get(item.date)!,key=`${item.kind}:${item.competition}`;const existing=byCompetition.get(key);if(existing)existing.matches.push(item);else byCompetition.set(key,{name:item.competition,kind:item.kind,matches:[item]});}return[...dates.entries()].map(([date,competitions])=>({date,competitions:[...competitions.values()]}));}
 

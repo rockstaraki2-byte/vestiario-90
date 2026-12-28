@@ -10,7 +10,7 @@ import { internationalWorldFixtures, worldCupSnapshot } from "@/game-engine/inte
 import type { LeaguePlayer } from "@/game-engine/league";
 import { worldCupSquadTeamKey, type VerifiedNationalSquad } from "@/game-engine/national-squad-source";
 import type { SeasonState } from "@/game-engine/season";
-import { openFmEntity } from "./fm-nav";
+import { openFmEntity } from "./manager-context";
 import PlayerPhoto from "./player-photo";
 import TeamBadge from "./team-badge";
 import styles from "./national-world-browser.module.css";

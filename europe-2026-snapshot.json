@@ -1,17 +1,17 @@
 {
-  "snapshot": "2026-09-06T16:10:15.333Z",
+  "snapshot": "2026-12-28T18:58:34.876Z",
   "counts": {
     "ENG1": {
       "clubs": 20,
-      "players": 545
+      "players": 550
     },
     "ESP1": {
       "clubs": 20,
-      "players": 510
+      "players": 523
     },
     "FRA1": {
       "clubs": 18,
-      "players": 470
+      "players": 486
     }
   },
   "competitions": [
@@ -20,49 +20,14 @@
       "tmCode": "GB1",
       "clubs": [
         {
-          "id": 281,
-          "name": "Manchester City FC",
-          "squad": 25
-        },
-        {
           "id": 11,
           "name": "FC Arsenal",
           "squad": 24
         },
         {
-          "id": 3008,
-          "name": "Hull City",
-          "squad": 34
-        },
-        {
-          "id": 631,
-          "name": "Chelsea FC",
-          "squad": 28
-        },
-        {
-          "id": 1148,
-          "name": "Brentford FC",
-          "squad": 29
-        },
-        {
-          "id": 31,
-          "name": "FC Liverpool",
-          "squad": 27
-        },
-        {
-          "id": 762,
-          "name": "Newcastle United",
-          "squad": 25
-        },
-        {
-          "id": 29,
-          "name": "FC Everton",
-          "squad": 21
-        },
-        {
-          "id": 399,
-          "name": "Leeds United FC",
-          "squad": 24
+          "id": 281,
+          "name": "Manchester City FC",
+          "squad": 26
         },
         {
           "id": 1237,
@@ -70,14 +35,79 @@
           "squad": 30
         },
         {
-          "id": 985,
-          "name": "Manchester United FC",
-          "squad": 30
+          "id": 31,
+          "name": "FC Liverpool",
+          "squad": 31
+        },
+        {
+          "id": 405,
+          "name": "Aston Villa FC",
+          "squad": 28
+        },
+        {
+          "id": 399,
+          "name": "Leeds United FC",
+          "squad": 24
+        },
+        {
+          "id": 1148,
+          "name": "Brentford FC",
+          "squad": 29
+        },
+        {
+          "id": 631,
+          "name": "Chelsea FC",
+          "squad": 28
+        },
+        {
+          "id": 3008,
+          "name": "Hull City",
+          "squad": 33
+        },
+        {
+          "id": 762,
+          "name": "Newcastle United",
+          "squad": 25
+        },
+        {
+          "id": 148,
+          "name": "Tottenham Hotspur",
+          "squad": 29
+        },
+        {
+          "id": 989,
+          "name": "AFC Bournemouth",
+          "squad": 28
+        },
+        {
+          "id": 703,
+          "name": "Nottingham Forest",
+          "squad": 24
+        },
+        {
+          "id": 29,
+          "name": "Everton FC",
+          "squad": 22
         },
         {
           "id": 289,
           "name": "AFC Sunderland",
           "squad": 29
+        },
+        {
+          "id": 990,
+          "name": "Coventry City",
+          "squad": 29
+        },
+        {
+          "id": 985,
+          "name": "Manchester United FC",
+          "squad": 29
+        },
+        {
+          "id": 931,
+          "name": "FC Fulham",
+          "squad": 26
         },
         {
           "id": 873,
@@ -88,36 +118,6 @@
           "id": 677,
           "name": "Ipswich Town FC",
           "squad": 28
-        },
-        {
-          "id": 989,
-          "name": "AFC Bournemouth",
-          "squad": 29
-        },
-        {
-          "id": 703,
-          "name": "Nottingham Forest",
-          "squad": 24
-        },
-        {
-          "id": 405,
-          "name": "Aston Villa FC",
-          "squad": 27
-        },
-        {
-          "id": 148,
-          "name": "Tottenham Hotspur",
-          "squad": 28
-        },
-        {
-          "id": 931,
-          "name": "FC Fulham",
-          "squad": 26
-        },
-        {
-          "id": 990,
-          "name": "Coventry City",
-          "squad": 29
         }
       ]
     },
@@ -133,27 +133,7 @@
         {
           "id": 418,
           "name": "Real Madrid CF",
-          "squad": 27
-        },
-        {
-          "id": 150,
-          "name": "Real Betis Balompié",
-          "squad": 25
-        },
-        {
-          "id": 897,
-          "name": "Deportivo A Coruña",
-          "squad": 28
-        },
-        {
-          "id": 1108,
-          "name": "Deportivo Alavés",
-          "squad": 24
-        },
-        {
-          "id": 331,
-          "name": "CA Osasuna",
-          "squad": 23
+          "squad": 26
         },
         {
           "id": 13,
@@ -161,9 +141,9 @@
           "squad": 25
         },
         {
-          "id": 621,
-          "name": "Athletic Bilbao",
-          "squad": 25
+          "id": 150,
+          "name": "Real Betis Balompié",
+          "squad": 26
         },
         {
           "id": 368,
@@ -171,14 +151,29 @@
           "squad": 26
         },
         {
-          "id": 3368,
-          "name": "Levante UD",
+          "id": 621,
+          "name": "Athletic Bilbao",
+          "squad": 27
+        },
+        {
+          "id": 1050,
+          "name": "FC Villarreal",
           "squad": 25
         },
         {
-          "id": 630,
-          "name": "Racing Santander",
-          "squad": 24
+          "id": 681,
+          "name": "Real Sociedad",
+          "squad": 26
+        },
+        {
+          "id": 1108,
+          "name": "Deportivo Alavés",
+          "squad": 25
+        },
+        {
+          "id": 714,
+          "name": "RCD Espanyol",
+          "squad": 26
         },
         {
           "id": 367,
@@ -186,39 +181,44 @@
           "squad": 27
         },
         {
-          "id": 681,
-          "name": "Real Sociedad",
+          "id": 630,
+          "name": "Racing Santander",
           "squad": 24
         },
         {
-          "id": 714,
-          "name": "RCD Espanyol",
+          "id": 897,
+          "name": "Deportivo A Coruña",
+          "squad": 27
+        },
+        {
+          "id": 331,
+          "name": "CA Osasuna",
           "squad": 25
+        },
+        {
+          "id": 1049,
+          "name": "Valencia CF",
+          "squad": 30
         },
         {
           "id": 3709,
           "name": "Getafe CF",
-          "squad": 23
-        },
-        {
-          "id": 1050,
-          "name": "FC Villarreal",
-          "squad": 24
+          "squad": 25
         },
         {
           "id": 940,
           "name": "Celta de Vigo",
-          "squad": 25
+          "squad": 26
+        },
+        {
+          "id": 3368,
+          "name": "Levante UD",
+          "squad": 24
         },
         {
           "id": 1531,
           "name": "Elche CF",
           "squad": 28
-        },
-        {
-          "id": 1049,
-          "name": "Valencia CF",
-          "squad": 27
         },
         {
           "id": 1084,
@@ -232,18 +232,28 @@
       "tmCode": "FR1",
       "clubs": [
         {
-          "id": 162,
-          "name": "AS Monaco",
-          "squad": 24
+          "id": 583,
+          "name": "Paris Saint-Germain",
+          "squad": 25
+        },
+        {
+          "id": 244,
+          "name": "Olympique Marselha",
+          "squad": 26
+        },
+        {
+          "id": 10004,
+          "name": "Paris FC",
+          "squad": 25
         },
         {
           "id": 1041,
           "name": "Olympique Lyon",
-          "squad": 30
+          "squad": 29
         },
         {
-          "id": 1082,
-          "name": "LOSC Lille",
+          "id": 162,
+          "name": "AS Monaco",
           "squad": 26
         },
         {
@@ -252,34 +262,19 @@
           "squad": 26
         },
         {
-          "id": 667,
-          "name": "RC Strasbourg Alsace",
-          "squad": 29
-        },
-        {
-          "id": 3911,
-          "name": "Stade Brestois 29",
-          "squad": 23
-        },
-        {
-          "id": 10004,
-          "name": "Paris FC",
-          "squad": 25
+          "id": 1082,
+          "name": "LOSC Lille",
+          "squad": 26
         },
         {
           "id": 1158,
           "name": "FC Lorient",
-          "squad": 25
+          "squad": 26
         },
         {
-          "id": 1095,
-          "name": "ESTAC Troyes",
-          "squad": 25
-        },
-        {
-          "id": 244,
-          "name": "Olympique Marselha",
-          "squad": 22
+          "id": 3911,
+          "name": "Stade Brestois 29",
+          "squad": 24
         },
         {
           "id": 826,
@@ -287,13 +282,13 @@
           "squad": 29
         },
         {
-          "id": 1420,
-          "name": "Angers SCO",
-          "squad": 22
+          "id": 417,
+          "name": "OGC Nice",
+          "squad": 29
         },
         {
-          "id": 583,
-          "name": "Paris Saint-Germain",
+          "id": 415,
+          "name": "FC Toulouse",
           "squad": 24
         },
         {
@@ -302,24 +297,29 @@
           "squad": 28
         },
         {
-          "id": 417,
-          "name": "OGC Nice",
+          "id": 1095,
+          "name": "ESTAC Troyes",
           "squad": 28
         },
         {
-          "id": 738,
-          "name": "Le Havre AC",
-          "squad": 26
-        },
-        {
-          "id": 415,
-          "name": "FC Toulouse",
-          "squad": 24
+          "id": 667,
+          "name": "RC Strasbourg Alsace",
+          "squad": 30
         },
         {
           "id": 290,
           "name": "AJ Auxerre",
-          "squad": 34
+          "squad": 33
+        },
+        {
+          "id": 1420,
+          "name": "Angers SCO",
+          "squad": 23
+        },
+        {
+          "id": 738,
+          "name": "Le Havre AC",
+          "squad": 29
         }
       ]
     }

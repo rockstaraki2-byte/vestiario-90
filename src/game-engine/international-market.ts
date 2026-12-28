@@ -1,9 +1,22 @@
 import { SeededRng } from "./rng";
-import { PROFESSIONAL_COMPETITIONS, type ProfessionalCompetitionId } from "../data/brazil-2026/competitions";
+import { PROFESSIONAL_COMPETITIONS, type CompetitionClubRoster, type ProfessionalCompetitionId } from "../data/brazil-2026/competitions";
 import type { LeaguePlayer } from "./league";
 import type { SeasonState } from "./season";
 import { applyArrivalImpact, applyDepartureImpact } from "./social";
 import type { LivingWorldState } from "./world-events";
+import { professionalCompetitionById } from "../data/brazil-2026/competitions";
+import {
+  affordableTransferTerms,
+  deriveClubEconomics,
+  estimateExternalWageSpendBrl,
+  marketCompetitionTier,
+  playerApproachIsPlausible,
+  shouldGenerateWindowMove,
+  type MarketClubEconomy,
+  type MarketPlayerProfile,
+} from "./market-realism";
+
+export type MarketExternalCompetitionId = ProfessionalCompetitionId | "CHN1";
 
 export type InternationalTarget = {
   id: string;
@@ -24,7 +37,7 @@ export type InternationalOffer = {
   direction: "Entrada" | "Saída";
   type?: "Compra" | "Empréstimo";
   externalClubName: string;
-  externalCompetitionId: ProfessionalCompetitionId;
+  externalCompetitionId: MarketExternalCompetitionId;
   playerId: string;
   playerName: string;
   targetId?: string;
@@ -34,6 +47,10 @@ export type InternationalOffer = {
   expiresRound: number;
   status: InternationalOfferStatus;
   message: string;
+  windowKey?: string;
+  year?: number;
+  buyerBudgetBeforeEur?: number;
+  buyerWageHeadroomBeforeBrlMonthly?: number;
 };
 export type InternationalDeal = {
   id: string;
@@ -44,6 +61,11 @@ export type InternationalDeal = {
   to: string;
   feeEur: number;
   kind: "Usuário" | "IA x IA";
+  salaryBrlMonthly?: number;
+  buyerCompetitionId?: MarketExternalCompetitionId;
+  buyerBudgetBeforeEur?: number;
+  buyerWageHeadroomBeforeBrlMonthly?: number;
+  windowKey?: string;
 };
 export type InternationalSagaStage =
   | "Análise da diretoria"
@@ -61,7 +83,7 @@ export type InternationalSaga = {
   playerId: string;
   playerName: string;
   externalClubName: string;
-  externalCompetitionId: ProfessionalCompetitionId;
+  externalCompetitionId: MarketExternalCompetitionId;
   stage: InternationalSagaStage;
   createdDate: string;
   nextActionDate: string;
@@ -115,6 +137,14 @@ export function hydrateInternationalMarket(state?: InternationalMarketState): In
 export function isGlobalTransferWindowOpen(date: string, competitionId: ProfessionalCompetitionId) {
   const month = Number(date.slice(5, 7));
   return competitionId.startsWith("BRA") ? [1, 2, 3, 7, 8, 9].includes(month) : [1, 6, 7, 8, 9].includes(month);
+}
+export function internationalIncomingOfferIsOpen(
+  offer: Pick<InternationalOffer, "direction" | "status" | "expiresRound">,
+  date: string,
+  competitionId: ProfessionalCompetitionId,
+  currentRound: number,
+) {
+  return offer.direction === "Saída" && offer.status === "Pendente" && currentRound <= offer.expiresRound && isGlobalTransferWindowOpen(date, competitionId);
 }
 export function globalWindowLabel(competitionId: ProfessionalCompetitionId) {
   return competitionId.startsWith("BRA") ? "jan–mar / jul–set" : "jan / jun–set";
@@ -290,10 +320,14 @@ export function makeInternationalOffer(state: SeasonState, targetIdValue: string
   const target = findTarget(state, targetIdValue);
   if (!target) return { state, message: "Jogador internacional não encontrado ou já contratado." };
   const market = hydrateInternationalMarket(state.internationalMarket);
-  const club = state.league.clubs.find((item) => item.id === state.selectedClubId)!;
   const fee = recommendedFee(target);
   const salary = Math.round((marketSalary(target.marketValueEur, baseOverall(target.marketValueEur, target.age), target.age) * 1.12) / 5_000) * 5_000;
-  if (fee > club.transferBudgetEur) return { state, message: "Orçamento insuficiente para a proposta internacional." };
+  const buyerEconomy = userClubEconomy(state);
+  if (fee > buyerEconomy.availableTransferBudgetEur) return { state, message: "Orçamento insuficiente para a proposta internacional." };
+  if (salary > buyerEconomy.wageHeadroomBrlMonthly) return { state, message: "O teto salarial não comporta os termos pessoais internacionais." };
+  if (!playerApproachIsPlausible(buyerEconomy, targetPlayerProfile(target))) {
+    return { state, message: "O projeto esportivo do clube está abaixo do patamar esperado pelo jogador." };
+  }
   const offer: InternationalOffer = {
     id: nextId(market, "intl-offer"),
     direction: "Entrada",
@@ -309,6 +343,8 @@ export function makeInternationalOffer(state: SeasonState, targetIdValue: string
     expiresRound: state.currentRound + 2,
     status: "Pendente",
     message: "Proposta internacional enviada.",
+    buyerBudgetBeforeEur: buyerEconomy.availableTransferBudgetEur,
+    buyerWageHeadroomBeforeBrlMonthly: buyerEconomy.wageHeadroomBrlMonthly,
   };
   market.offers.unshift(offer);
   return { state: { ...state, internationalMarket: market }, message: offer.message };
@@ -378,6 +414,11 @@ function finishIncoming(state: SeasonState, market: InternationalMarketState, of
     to: offer.externalClubName,
     feeEur: offer.feeEur,
     kind: "Usuário",
+    salaryBrlMonthly: offer.salaryBrlMonthly,
+    buyerCompetitionId: offer.externalCompetitionId,
+    buyerBudgetBeforeEur: offer.buyerBudgetBeforeEur,
+    buyerWageHeadroomBeforeBrlMonthly: offer.buyerWageHeadroomBeforeBrlMonthly,
+    windowKey: offer.windowKey,
   });
   return {
     state: {
@@ -404,7 +445,9 @@ export function concludeInternationalOffer(state: SeasonState, offerId: string):
     clubs: state.league.clubs.map((club) => ({ ...club, players: club.players.map((player) => ({ ...player, contract: { ...player.contract } })) })),
   };
   const club = league.clubs.find((item) => item.id === state.selectedClubId)!;
-  if (offer.feeEur > club.transferBudgetEur) return { state, message: "Orçamento insuficiente no momento do registro." };
+  const buyerEconomy = userClubEconomy({ ...state, league });
+  if (offer.feeEur > buyerEconomy.availableTransferBudgetEur) return { state, message: "Orçamento insuficiente no momento do registro." };
+  if (offer.salaryBrlMonthly > buyerEconomy.wageHeadroomBrlMonthly) return { state, message: "O teto salarial não comporta os termos no momento do registro." };
   const player = toLeaguePlayer(target, state);
   player.contract.salaryBrlMonthly = offer.salaryBrlMonthly;
   club.players.push(player);
@@ -421,6 +464,11 @@ export function concludeInternationalOffer(state: SeasonState, offerId: string):
     to: club.name,
     feeEur: offer.feeEur,
     kind: "Usuário",
+    salaryBrlMonthly: offer.salaryBrlMonthly,
+    buyerCompetitionId: state.competitionId,
+    buyerBudgetBeforeEur: buyerEconomy.availableTransferBudgetEur,
+    buyerWageHeadroomBeforeBrlMonthly: buyerEconomy.wageHeadroomBrlMonthly,
+    windowKey: offer.windowKey,
   });
   return { state: { ...state, league, internationalMarket: market }, message: offer.message };
 }
@@ -437,13 +485,58 @@ export function respondInternationalIncoming(state: SeasonState, offerId: string
   const market = hydrateInternationalMarket(state.internationalMarket);
   const offer = market.offers.find((item) => item.id === offerId);
   if (!offer || offer.direction !== "Saída" || offer.status !== "Pendente") return { state, message: "Proposta internacional indisponível." };
+  if (!internationalIncomingOfferIsOpen(offer, state.currentDate, state.competitionId, state.currentRound)) {
+    offer.status = "Expirada";
+    offer.message = "A proposta internacional expirou com o fim da janela ou do prazo de resposta.";
+    const world = cloneWorld(state.livingWorld);
+    world.inbox = world.inbox.map((event) =>
+      event.id === `intl-offer-inbox-${offer.id}`
+        ? { ...event, unread: false, resolved: true, resolution: offer.message }
+        : event,
+    );
+    const saga = market.negotiations?.find((item) => item.offerId === offerId);
+    if (saga && active(saga)) {
+      saga.stage = "Encerrada";
+      saga.nextActionDate = state.currentDate;
+      addTimeline(saga, state.currentDate, "Proposta expirada", offer.message);
+    }
+    return { state: { ...state, internationalMarket: market, livingWorld: world }, message: offer.message };
+  }
+  const message = accept
+    ? `Você aceitou a proposta de ${offer.externalClubName} por ${offer.playerName}.`
+    : `Você recusou a proposta de ${offer.externalClubName} por ${offer.playerName}.`;
+  const world = {
+    ...state.livingWorld,
+    inbox: state.livingWorld.inbox.map((event) =>
+      event.id === `intl-offer-inbox-${offer.id}`
+        ? { ...event, unread: false, resolved: true, resolution: message }
+        : event,
+    ),
+  };
+  const saga = market.negotiations?.find((item) => item.offerId === offerId);
   if (!accept) {
     offer.status = "Recusada";
-    offer.message = "A diretoria recusou a oferta internacional.";
-    return { state: { ...state, internationalMarket: market }, message: offer.message };
+    offer.message = message;
+    if (saga) {
+      saga.stage = "Encerrada";
+      saga.nextActionDate = state.currentDate;
+      addTimeline(saga, state.currentDate, "Treinador recusa proposta", message);
+    }
+    return { state: { ...state, internationalMarket: market, livingWorld: world }, message };
   }
   offer.status = "Aceita";
-  return finishIncoming(state, market, offer);
+  const finished = finishIncoming({ ...state, livingWorld: world }, market, offer);
+  if (offer.status === "Aceita") {
+    offer.status = "Expirada";
+    offer.message = finished.message;
+  }
+  if (saga) {
+    const resolvedOffer = finished.state.internationalMarket.offers.find((item) => item.id === offerId);
+    saga.stage = resolvedOffer?.status === "Concluída" ? "Concluída" : "Encerrada";
+    saga.nextActionDate = state.currentDate;
+    addTimeline(saga, state.currentDate, "Treinador aceita proposta", finished.message);
+  }
+  return { ...finished, state: { ...finished.state, internationalMarket: market, livingWorld: world } };
 }
 
 export function reviewInternationalIncomingByBoard(state: SeasonState, offerId: string): InternationalMarketResult {
@@ -454,12 +547,127 @@ export function reviewInternationalIncomingByBoard(state: SeasonState, offerId: 
   return { state, message: `Diretoria de Futebol: ${offer.message}` };
 }
 
-function externalPool(activeCompetition: ProfessionalCompetitionId) {
-  return PROFESSIONAL_COMPETITIONS.flatMap((competition) =>
+export function internationalMarketBuyerPool(activeCompetition: ProfessionalCompetitionId) {
+  const realClubs = PROFESSIONAL_COMPETITIONS.flatMap((competition) =>
     competition.id === activeCompetition
       ? []
-      : competition.clubs.map((club) => ({ competitionId: competition.id, name: club.name, club })),
+      : competition.clubs.map((club) => ({ competitionId: competition.id, country: competition.country, name: club.name, club })),
   );
+  const chineseSuitors = [
+    { name: "Shanghai Port", marketValueEur: 240_000_000 },
+    { name: "Shandong Taishan", marketValueEur: 160_000_000 },
+    { name: "Beijing Guoan", marketValueEur: 120_000_000 },
+  ].map((buyer) => ({
+    competitionId: "CHN1" as const,
+    country: "China",
+    name: buyer.name,
+    monthlyWageSpendBrlMonthly: buyer.marketValueEur * 0.032,
+    club: { marketValueEur: buyer.marketValueEur, players: [] as CompetitionClubRoster["players"] },
+  }));
+  return [...realClubs, ...chineseSuitors];
+}
+
+type ExternalClubSnapshot = {
+  competitionId: MarketExternalCompetitionId;
+  country: string;
+  name: string;
+  club: Pick<CompetitionClubRoster, "marketValueEur" | "players">;
+  monthlyWageSpendBrlMonthly?: number;
+};
+
+function externalReputation(item: ExternalClubSnapshot) {
+  return clamp(
+    41 + marketCompetitionTier(item.competitionId) * 7 + (Math.log10(Math.max(1, item.club.marketValueEur)) - 7) * 3,
+    35,
+    94,
+  );
+}
+
+function externalClubEconomy(item: ExternalClubSnapshot, market?: InternationalMarketState, windowKey?: string, year?: number): MarketClubEconomy {
+  const reputation = externalReputation(item);
+  const wageSpendBrlMonthly = item.monthlyWageSpendBrlMonthly ?? estimateExternalWageSpendBrl(item.club.players);
+  const base = deriveClubEconomics({
+    competitionId: item.competitionId,
+    country: item.country,
+    reputation,
+    clubMarketValueEur: item.club.marketValueEur,
+    wageSpendBrlMonthly,
+  });
+  if (!market || !windowKey) return base;
+  const offerCommitments = market.offers.filter(
+    (offer) =>
+      offer.direction === "Saída" &&
+      offer.externalClubName === item.name &&
+      offer.externalCompetitionId === item.competitionId &&
+      offer.year === year &&
+      (offer.status === "Pendente" || offer.status === "Aceita"),
+  );
+  const closedDeals = market.history.filter(
+    (deal) => deal.year === year && deal.to === item.name && deal.buyerCompetitionId === item.competitionId,
+  );
+  return {
+    ...base,
+    availableTransferBudgetEur: Math.max(
+      0,
+      base.availableTransferBudgetEur -
+        offerCommitments.reduce((sum, offer) => sum + offer.feeEur, 0) -
+        closedDeals.reduce((sum, deal) => sum + deal.feeEur, 0),
+    ),
+    wageHeadroomBrlMonthly: Math.max(
+      0,
+      base.wageHeadroomBrlMonthly -
+        offerCommitments.reduce((sum, offer) => sum + offer.salaryBrlMonthly, 0) -
+        closedDeals.reduce((sum, deal) => sum + (deal.salaryBrlMonthly ?? 0), 0),
+    ),
+  };
+}
+
+function externalPlayerProfile(item: ExternalClubSnapshot, player: ExternalClubSnapshot["club"]["players"][number]): MarketPlayerProfile {
+  return {
+    overall: baseOverall(player.marketValueEur, player.age),
+    marketValueEur: player.marketValueEur,
+    competitionId: item.competitionId,
+    country: item.country,
+    clubReputation: externalReputation(item),
+    clubMarketValueEur: item.club.marketValueEur,
+    squadRole: (player.marketValueEur ?? 0) >= 5_000_000 ? "Titular" : "Rotação",
+    age: player.age,
+  };
+}
+
+function targetPlayerProfile(target: InternationalTarget): MarketPlayerProfile {
+  const competition = professionalCompetitionById(target.competitionId);
+  const club = competition.clubs.find((item) => item.transfermarktId === target.clubTransfermarktId) ?? competition.clubs[0];
+  const snapshot = { competitionId: target.competitionId, country: competition.country, name: club.name, club };
+  const player = club.players.find((item) => item.transfermarktId === target.playerTransfermarktId) ?? club.players[0];
+  return externalPlayerProfile(snapshot, player);
+}
+
+function userClubEconomy(state: SeasonState): MarketClubEconomy {
+  const club = state.league.clubs.find((item) => item.id === state.selectedClubId)!;
+  const country = professionalCompetitionById(state.competitionId).country;
+  const wageSpendBrlMonthly = club.players.reduce((sum, player) => sum + player.contract.salaryBrlMonthly, 0);
+  return deriveClubEconomics({
+    competitionId: state.competitionId,
+    country,
+    reputation: club.reputation,
+    clubMarketValueEur: club.marketValueEur,
+    transferBudgetEur: club.transferBudgetEur,
+    wageBudgetBrlMonthly: club.wageBudgetBrlMonthly,
+    wageSpendBrlMonthly,
+  });
+}
+
+export function globalMarketWindowKey(date: string, competitionId: ProfessionalCompetitionId) {
+  const month = Number(date.slice(5, 7));
+  if (competitionId.startsWith("BRA")) {
+    if (month >= 1 && month <= 3) return `${date.slice(0, 4)}:jan-mar`;
+    if (month >= 7 && month <= 9) return `${date.slice(0, 4)}:jul-sep`;
+    return undefined;
+  }
+  if (month === 1) return `${date.slice(0, 4)}:january`;
+  if (month >= 6 && month <= 9) return `${date.slice(0, 4)}:summer`;
+  return undefined;
 }
 
 function createIncomingSaga(state: SeasonState, market: InternationalMarketState, world: LivingWorldState, offer: InternationalOffer) {
@@ -484,7 +692,7 @@ function createIncomingSaga(state: SeasonState, market: InternationalMarketState
   addTimeline(saga, state.currentDate, "Proposta internacional recebida", `${offer.externalClubName} apresentou ${formatEur(offer.feeEur)} por ${offer.playerName}. A diretoria vai decidir nos próximos dias.`);
   sagas(market).unshift(saga);
   publish(world, `intl-offer-news-${offer.id}`, `${offer.externalClubName} procura ${offer.playerName}`, `O clube apresentou uma proposta ao seu time. A operação ainda depende da diretoria e do atleta.`, state.currentRound);
-  inform(world, `intl-offer-inbox-${offer.id}`, `Proposta internacional por ${offer.playerName}`, `${offer.externalClubName} ofereceu ${formatEur(offer.feeEur)}. A diretoria fará a avaliação e informará sua decisão; o treinador não precisa responder à proposta.`, state.currentRound);
+  inform(world, `intl-offer-inbox-${offer.id}`, `Proposta internacional por ${offer.playerName}`, `${offer.externalClubName} ofereceu ${formatEur(offer.feeEur)}. A proposta aguarda sua decisão na Diretoria ou em Mercado → Propostas.`, state.currentRound);
 }
 
 function processEntrySaga(state: SeasonState, market: InternationalMarketState, world: LivingWorldState, saga: InternationalSaga, rng: SeededRng) {
@@ -498,9 +706,12 @@ function processEntrySaga(state: SeasonState, market: InternationalMarketState, 
   if (saga.stage === "Análise da diretoria") {
     const fee = saga.referenceFeeEur;
     const overall = baseOverall(target.marketValueEur, target.age);
-    const affordable = fee <= club.transferBudgetEur * 1.12;
+    const buyerEconomy = userClubEconomy(state);
+    const projectedSalary = Math.round((marketSalary(target.marketValueEur, overall, target.age) * 1.12) / 5_000) * 5_000;
+    const affordable = fee <= buyerEconomy.availableTransferBudgetEur && projectedSalary <= buyerEconomy.wageHeadroomBrlMonthly;
+    const playerInterested = playerApproachIsPlausible(buyerEconomy, targetPlayerProfile(target));
     const useful = overall >= club.players.reduce((sum, player) => sum + player.overall, 0) / Math.max(1, club.players.length) - 4;
-    const approved = affordable && useful && rng.integer(1, 100) <= Math.min(94, 45 + state.livingWorld.boardConfidence * 0.38 + (target.age <= 24 ? 5 : 0));
+    const approved = affordable && playerInterested && useful && rng.integer(1, 100) <= Math.min(94, 45 + state.livingWorld.boardConfidence * 0.38 + (target.age <= 24 ? 5 : 0));
     if (!approved) {
       saga.stage = "Encerrada";
       addTimeline(saga, state.currentDate, "Diretoria rejeita indicação", "Custo, salário projetado ou prioridade esportiva impediram a abordagem.");
@@ -514,7 +725,7 @@ function processEntrySaga(state: SeasonState, market: InternationalMarketState, 
     return state;
   }
   if (saga.stage === "Contato internacional") {
-    const pool = externalPool(state.competitionId).filter((item) => item.name !== target.clubName);
+    const pool = internationalMarketBuyerPool(state.competitionId).filter((item) => item.name !== target.clubName);
     if (pool.length && rng.integer(1, 100) <= Math.min(70, 20 + Math.max(0, baseOverall(target.marketValueEur, target.age) - 70) * 2)) {
       saga.rivalClubName = pool[rng.integer(0, Math.min(20, pool.length - 1))].name;
     }
@@ -536,7 +747,13 @@ function processEntrySaga(state: SeasonState, market: InternationalMarketState, 
     }
     const premium = (saga.rivalClubName ? 0.08 : 0) + (saga.leaked ? 0.05 : 0);
     const fee = saga.type === "Compra" ? Math.round((recommendedFee(target) * (1 + premium)) / 100_000) * 100_000 : Math.max(100_000, Math.round((recommendedFee(target) * 0.06 * (1 + premium)) / 50_000) * 50_000);
-    if (fee > club.transferBudgetEur) {
+    const buyerEconomy = userClubEconomy(state);
+    const salaryBrlMonthly = Math.round((marketSalary(target.marketValueEur, baseOverall(target.marketValueEur, target.age), target.age) * 1.12) / 5_000) * 5_000;
+    if (
+      fee > buyerEconomy.availableTransferBudgetEur ||
+      salaryBrlMonthly > buyerEconomy.wageHeadroomBrlMonthly ||
+      !playerApproachIsPlausible(buyerEconomy, targetPlayerProfile(target))
+    ) {
       saga.stage = "Encerrada";
       addTimeline(saga, state.currentDate, "Preço inviável", `${target.clubName} elevou a pedida para ${formatEur(fee)} e a diretoria abandonou a operação.`);
       return state;
@@ -552,11 +769,13 @@ function processEntrySaga(state: SeasonState, market: InternationalMarketState, 
       playerName: target.name,
       targetId: target.id,
       feeEur: fee,
-      salaryBrlMonthly: Math.round((marketSalary(target.marketValueEur, baseOverall(target.marketValueEur, target.age), target.age) * 1.12) / 5_000) * 5_000,
+      salaryBrlMonthly,
       createdRound: state.currentRound,
       expiresRound: state.currentRound + 2,
       status: "Aceita",
       message: "Princípio de acordo entre clubes.",
+      buyerBudgetBeforeEur: buyerEconomy.availableTransferBudgetEur,
+      buyerWageHeadroomBeforeBrlMonthly: buyerEconomy.wageHeadroomBrlMonthly,
     };
     market.offers.unshift(offer);
     saga.offerId = offer.id;
@@ -611,63 +830,6 @@ function processEntrySaga(state: SeasonState, market: InternationalMarketState, 
   return state;
 }
 
-function processExitSaga(state: SeasonState, market: InternationalMarketState, world: LivingWorldState, saga: InternationalSaga, rng: SeededRng) {
-  const offer = market.offers.find((item) => item.id === saga.offerId);
-  const club = state.league.clubs.find((item) => item.id === state.selectedClubId)!;
-  const player = club.players.find((item) => item.id === saga.playerId);
-  if (!offer || !player) {
-    saga.stage = "Encerrada";
-    return state;
-  }
-  if (saga.stage === "Análise da diretoria") {
-    const ratio = offer.feeEur / Math.max(300_000, player.marketValueEur ?? 1_000_000);
-    const same = club.players.filter((candidate) => candidate.position === player.position);
-    const accept = (player.transferListed && ratio >= 0.9) || (player.wantsToLeave && ratio >= 0.92) || (player.age >= 31 && ratio >= 0.98) || (ratio >= 1.2 && same.length >= 3);
-    if (!accept) {
-      offer.status = "Recusada";
-      saga.stage = "Encerrada";
-      addTimeline(saga, state.currentDate, "Diretoria recusa oferta", `O clube rejeitou ${formatEur(offer.feeEur)} e manteve ${player.name} no planejamento.`);
-      inform(world, `intl-in-reject-${saga.id}`, `Diretoria recusa oferta por ${player.name}`, `A proposta do ${offer.externalClubName} foi rejeitada. O atleta permanece no planejamento.`, state.currentRound);
-      publish(world, `intl-in-reject-news-${saga.id}`, `${club.name} rejeita oferta por ${player.name}`, `A diretoria não aceitou os termos apresentados pelo ${offer.externalClubName}.`, state.currentRound);
-      return state;
-    }
-    offer.status = "Aceita";
-    saga.stage = "Termos pessoais";
-    saga.nextActionDate = addDays(state.currentDate, rng.integer(1, 2));
-    addTimeline(saga, state.currentDate, "Diretoria aceita negociar", `A proposta de ${formatEur(offer.feeEur)} foi aceita. Agora a decisão passa pelo jogador.`);
-    inform(world, `intl-in-board-${saga.id}`, `Diretoria aceita proposta por ${player.name}`, `O clube aceitou negociar com ${offer.externalClubName}. O jogador e seu estafe ainda precisam aprovar a mudança.`, state.currentRound);
-    return state;
-  }
-  if (saga.stage === "Termos pessoais") {
-    const prestige = PROFESSIONAL_COMPETITIONS.find((competition) => competition.id === offer.externalCompetitionId)?.clubs.find((external) => external.name === offer.externalClubName)?.marketValueEur ?? 0;
-    const chance = clamp(55 + (player.wantsToLeave ? 18 : 0) + (player.personality === "Ambicioso" ? 8 : 0) + (prestige > club.marketValueEur ? 8 : 0), 18, 94);
-    if (rng.integer(1, 100) > chance) {
-      offer.status = "Recusada";
-      saga.stage = "Encerrada";
-      addTimeline(saga, state.currentDate, "Jogador decide ficar", `${player.name} recusou os termos e permanecerá no ${club.name}.`);
-      inform(world, `intl-in-player-stay-${saga.id}`, `${player.name} recusa transferência`, `O jogador optou por permanecer no clube após conversar com seu estafe.`, state.currentRound, "Empresário");
-      publish(world, `intl-in-stay-news-${saga.id}`, `${player.name} permanece no ${club.name}`, `O atleta não chegou a acordo com ${offer.externalClubName}.`, state.currentRound);
-      return state;
-    }
-    saga.stage = "Documentação";
-    saga.nextActionDate = addDays(state.currentDate, rng.integer(1, 3));
-    addTimeline(saga, state.currentDate, "Jogador aceita mudança", `${player.name} aceitou o projeto de ${offer.externalClubName}. Falta concluir a documentação.`);
-    inform(world, `intl-in-player-agree-${saga.id}`, `${player.name} aceita proposta`, `O atleta aceitou a mudança. O jurídico agora prepara o registro e a documentação.`, state.currentRound, "Empresário");
-    return state;
-  }
-  if (saga.stage === "Documentação") {
-    const result = finishIncoming({ ...state, internationalMarket: market }, market, offer);
-    saga.stage = "Concluída";
-    addTimeline(saga, state.currentDate, "Venda registrada", result.message);
-    const resultMarket = hydrateInternationalMarket(result.state.internationalMarket);
-    resultMarket.negotiations = sagas(market);
-    publish(world, `intl-sale-done-${saga.id}`, `${player.name} deixa o ${club.name}`, `A transferência para ${offer.externalClubName} foi concluída por ${formatEur(offer.feeEur)}.`, state.currentRound, "neutral");
-    inform(world, `intl-sale-inbox-${saga.id}`, `Saída concluída: ${player.name}`, result.message, state.currentRound);
-    return { ...result.state, internationalMarket: resultMarket, livingWorld: world };
-  }
-  return state;
-}
-
 export function processInternationalMarketRound(state: SeasonState): SeasonState {
   const market = hydrateInternationalMarket(state.internationalMarket);
   let world = cloneWorld(state.livingWorld);
@@ -675,58 +837,157 @@ export function processInternationalMarketRound(state: SeasonState): SeasonState
 
   if (market.lastProcessedDate !== state.currentDate) {
     market.lastProcessedDate = state.currentDate;
+    for (const offer of market.offers) {
+      if (offer.direction !== "Saída" || offer.status !== "Pendente") continue;
+      if (internationalIncomingOfferIsOpen(offer, state.currentDate, state.competitionId, state.currentRound)) continue;
+      offer.status = "Expirada";
+      offer.message = "A proposta internacional expirou com o fim da janela ou do prazo de resposta.";
+      const saga = market.negotiations?.find((item) => item.offerId === offer.id);
+      if (saga && active(saga)) {
+        saga.stage = "Encerrada";
+        saga.nextActionDate = state.currentDate;
+        addTimeline(saga, state.currentDate, "Proposta expirada", offer.message);
+      }
+    }
     for (const offer of market.offers.filter((item) => item.direction === "Saída" && item.status === "Pendente")) {
       createIncomingSaga(nextState, market, world, offer);
     }
+    for (const offer of market.offers) {
+      if (offer.direction !== "Saída" || offer.status === "Pendente") continue;
+      const eventId = `intl-offer-inbox-${offer.id}`;
+      world.inbox = world.inbox.map((event) =>
+        event.id === eventId && !event.resolved
+          ? { ...event, unread: false, resolved: true, resolution: offer.message }
+          : event,
+      );
+    }
     for (const saga of sagas(market)) {
-      if (!active(saga) || saga.nextActionDate > state.currentDate) continue;
+      if (saga.direction !== "Entrada" || !active(saga) || saga.nextActionDate > state.currentDate) continue;
       const rng = new SeededRng(`${state.baseSeed}:${saga.id}:${state.currentDate}:${saga.stage}`);
-      nextState = saga.direction === "Entrada"
-        ? processEntrySaga(nextState, market, world, saga, rng)
-        : processExitSaga(nextState, market, world, saga, rng);
+      nextState = processEntrySaga(nextState, market, world, saga, rng);
       world = nextState.livingWorld;
     }
   }
 
-  if (market.lastProcessedRound !== state.currentRound && isGlobalTransferWindowOpen(state.currentDate, state.competitionId)) {
+  const windowKey = globalMarketWindowKey(state.currentDate, state.competitionId);
+  if (market.lastProcessedRound !== state.currentRound && windowKey && isGlobalTransferWindowOpen(state.currentDate, state.competitionId)) {
     market.lastProcessedRound = state.currentRound;
     const rng = new SeededRng(`${state.baseSeed}:global-market:r${state.currentRound}`);
     const club = nextState.league.clubs.find((item) => item.id === nextState.selectedClubId)!;
-    const externals = externalPool(state.competitionId);
-    if (externals.length && club.players.length && rng.integer(1, 100) <= 58) {
+    const externals = internationalMarketBuyerPool(state.competitionId);
+    const outgoingThisWindow = market.offers.filter((offer) => offer.direction === "Saída" && offer.windowKey === windowKey).length;
+    if (externals.length && club.players.length && shouldGenerateWindowMove(rng.integer(1, 100), outgoingThisWindow)) {
       const activePlayers = new Set(sagas(market).filter(active).map((saga) => saga.playerId));
       const available = club.players.filter((player) => !activePlayers.has(player.id));
       if (available.length) {
         const player = rng.pick([...available].sort((a, b) => (b.marketValueEur ?? 0) - (a.marketValueEur ?? 0)).slice(0, Math.min(12, available.length)));
-        const buyer = rng.pick(externals);
-        const fee = Math.max(300_000, Math.round(((player.marketValueEur ?? 1_000_000) * rng.integer(92, 125)) / 100 / 100_000) * 100_000);
-        const offer: InternationalOffer = {
-          id: nextId(market, "intl-in"),
-          direction: "Saída",
-          type: "Compra",
-          externalClubName: buyer.name,
-          externalCompetitionId: buyer.competitionId,
-          playerId: player.id,
-          playerName: player.name,
-          feeEur: fee,
-          salaryBrlMonthly: Math.round((player.contract.salaryBrlMonthly * 1.15) / 5_000) * 5_000,
-          createdRound: state.currentRound,
-          expiresRound: state.currentRound + 2,
-          status: "Pendente",
-          message: `${buyer.name} fez uma proposta internacional por ${player.name}.`,
+        const sellerCompetition = professionalCompetitionById(state.competitionId);
+        const sellerEconomy = userClubEconomy(state);
+        const playerProfile: MarketPlayerProfile = {
+          overall: player.overall,
+          marketValueEur: player.marketValueEur,
+          competitionId: state.competitionId,
+          country: sellerCompetition.country,
+          clubReputation: club.reputation,
+          clubMarketValueEur: club.marketValueEur,
+          squadRole: player.squadRole,
+          transferListed: player.transferListed,
+          wantsToLeave: player.wantsToLeave,
+          age: player.age,
         };
-        market.offers.unshift(offer);
-        createIncomingSaga(nextState, market, world, offer);
+        const buyers = externals.filter((buyer) => {
+          const alreadyApproached = market.offers.some(
+            (offer) =>
+              offer.direction === "Saída" &&
+              offer.externalClubName === buyer.name &&
+              offer.externalCompetitionId === buyer.competitionId &&
+              offer.playerId === player.id &&
+              offer.windowKey === windowKey,
+          );
+          if (alreadyApproached) return false;
+          const economy = externalClubEconomy(buyer, market, windowKey, state.year);
+          const salaryMultiplier = clamp(1.08 + (economy.clubPower - sellerEconomy.clubPower) * 0.006, 1.08, 1.6);
+          return playerApproachIsPlausible(economy, playerProfile) && Boolean(affordableTransferTerms({
+            buyer: economy,
+            playerValueEur: player.marketValueEur ?? 1_000_000,
+            currentSalaryBrlMonthly: player.contract.salaryBrlMonthly,
+            feeMultiplier: player.transferListed || player.wantsToLeave ? 0.92 : 1.02,
+            salaryMultiplier,
+          }));
+        });
+        if (buyers.length) {
+          const buyer = rng.pick(buyers);
+          const economy = externalClubEconomy(buyer, market, windowKey, state.year);
+          const salaryMultiplier = clamp(1.08 + (economy.clubPower - sellerEconomy.clubPower) * 0.006, 1.08, 1.6);
+          const terms = affordableTransferTerms({
+            buyer: economy,
+            playerValueEur: player.marketValueEur ?? 1_000_000,
+            currentSalaryBrlMonthly: player.contract.salaryBrlMonthly,
+            feeMultiplier: (player.transferListed || player.wantsToLeave ? rng.integer(88, 96) : rng.integer(96, 108)) / 100,
+            salaryMultiplier,
+          });
+          if (terms) {
+            const offer: InternationalOffer = {
+              id: nextId(market, "intl-in"),
+              direction: "Saída",
+              type: "Compra",
+              externalClubName: buyer.name,
+              externalCompetitionId: buyer.competitionId,
+              playerId: player.id,
+              playerName: player.name,
+              feeEur: terms.feeEur,
+              salaryBrlMonthly: terms.salaryBrlMonthly,
+              createdRound: state.currentRound,
+              expiresRound: state.currentRound + 2,
+              status: "Pendente",
+              message: `${buyer.name} fez uma proposta internacional por ${player.name}.`,
+              windowKey,
+              year: state.year,
+              buyerBudgetBeforeEur: economy.availableTransferBudgetEur,
+              buyerWageHeadroomBeforeBrlMonthly: economy.wageHeadroomBrlMonthly,
+            };
+            market.offers.unshift(offer);
+            createIncomingSaga(nextState, market, world, offer);
+          }
+        }
       }
     }
-    if (externals.length >= 2 && rng.integer(1, 100) <= 72) {
-      const seller = rng.pick(externals);
-      const buyers = externals.filter((item) => item.name !== seller.name);
-      const buyer = rng.pick(buyers);
-      const players = seller.club.players.filter((player) => player.marketValueEur !== null);
-      if (players.length) {
+    const aiDealsThisWindow = market.history.filter((deal) => deal.kind === "IA x IA" && deal.windowKey === windowKey).length;
+    if (externals.length >= 2 && shouldGenerateWindowMove(rng.integer(1, 100), aiDealsThisWindow)) {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const seller = rng.pick(externals);
+        const priorSellers = new Set(market.history.filter((deal) => deal.year === state.year && deal.from === seller.name).map((deal) => deal.playerName));
+        const players = seller.club.players.filter((player) => player.marketValueEur !== null && !priorSellers.has(player.name));
+        if (!players.length) continue;
         const player = rng.pick(players);
-        const fee = Math.max(200_000, Math.round(((player.marketValueEur ?? 1_000_000) * rng.integer(90, 120)) / 100 / 100_000) * 100_000);
+        const buyerChoices = externals.filter(
+          (candidate) => candidate.name !== seller.name || candidate.competitionId !== seller.competitionId,
+        );
+        const targetProfile = externalPlayerProfile(seller, player);
+        const sellerEconomy = externalClubEconomy(seller, market, windowKey, state.year);
+        const viableBuyers = buyerChoices.filter((buyer) => {
+          const economy = externalClubEconomy(buyer, market, windowKey, state.year);
+          const salaryMultiplier = clamp(1.08 + (economy.clubPower - sellerEconomy.clubPower) * 0.006, 1.05, 1.6);
+          return playerApproachIsPlausible(economy, targetProfile) && Boolean(affordableTransferTerms({
+            buyer: economy,
+            playerValueEur: player.marketValueEur ?? 1_000_000,
+            currentSalaryBrlMonthly: marketSalary(player.marketValueEur, targetProfile.overall, player.age),
+            feeMultiplier: 1.02,
+            salaryMultiplier,
+          }));
+        });
+        if (!viableBuyers.length) continue;
+        const buyer = rng.pick(viableBuyers);
+        const economy = externalClubEconomy(buyer, market, windowKey, state.year);
+        const salaryMultiplier = clamp(1.08 + (economy.clubPower - sellerEconomy.clubPower) * 0.006, 1.05, 1.6);
+        const terms = affordableTransferTerms({
+          buyer: economy,
+          playerValueEur: player.marketValueEur ?? 1_000_000,
+          currentSalaryBrlMonthly: marketSalary(player.marketValueEur, targetProfile.overall, player.age),
+          feeMultiplier: rng.integer(94, 106) / 100,
+          salaryMultiplier,
+        });
+        if (!terms) continue;
         market.history.unshift({
           id: nextId(market, "ai-deal"),
           year: state.year,
@@ -734,9 +995,15 @@ export function processInternationalMarketRound(state: SeasonState): SeasonState
           playerName: player.name,
           from: seller.name,
           to: buyer.name,
-          feeEur: fee,
+          feeEur: terms.feeEur,
           kind: "IA x IA",
+          salaryBrlMonthly: terms.salaryBrlMonthly,
+          buyerCompetitionId: buyer.competitionId,
+          buyerBudgetBeforeEur: economy.availableTransferBudgetEur,
+          buyerWageHeadroomBeforeBrlMonthly: economy.wageHeadroomBrlMonthly,
+          windowKey,
         });
+        break;
       }
     }
   }

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Database, RotateCcw, Settings, ShieldCheck } from "lucide-react";
 import type { LandingScreen } from "@/game-engine/game-preferences";
-import DatabaseStatusPanel from "./database-status-panel";
 import {
   DEFAULT_GLOBAL_GAME_SETTINGS,
   loadGlobalGameSettings,
@@ -32,9 +31,18 @@ export default function GlobalSettingsView() {
     window.setTimeout(() => setSaved(false), 1400);
   }
 
+  function updateManagementMode(managementMode: GlobalGameSettings["managementMode"]) {
+    const next = { ...settings, managementMode };
+    setSettings(next);
+    saveGlobalGameSettings(next);
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 1400);
+  }
+
   function reset() {
     const next: GlobalGameSettings = {
       general: { ...DEFAULT_GLOBAL_GAME_SETTINGS.general },
+      managementMode: DEFAULT_GLOBAL_GAME_SETTINGS.managementMode,
     };
     setSettings(next);
     saveGlobalGameSettings(next);
@@ -58,6 +66,11 @@ export default function GlobalSettingsView() {
       <select className={styles.select} value={settings.general.landingScreen} onChange={event=>updateGeneral("landingScreen",event.target.value as LandingScreen)}>
         {(["Visão geral","Caixa de entrada","Calendário","Clube"] as LandingScreen[]).map(item=><option key={item}>{item}</option>)}
       </select>
+      <label className={styles.label}>MODO PADRÃO DA CARREIRA</label>
+      <select className={styles.select} value={settings.managementMode} onChange={event=>updateManagementMode(event.target.value as GlobalGameSettings["managementMode"])}>
+        <option value="complete">Completo • todas as rotinas manuais</option>
+        <option value="direct">Direto • comissão cuida das rotinas delegadas</option>
+      </select>
       <Toggle title="Autosave" detail="Mantém o salvamento automático ativo em qualquer carreira carregada." checked={settings.general.autoSave} onChange={value=>updateGeneral("autoSave",value)}/>
       <Toggle title="Abrir decisões importantes" detail="Ao avançar o dia, abre automaticamente decisões pendentes quando necessário." checked={settings.general.autoOpenDecisions} onChange={value=>updateGeneral("autoOpenDecisions",value)}/>
       <Toggle title="Abrir coletivas pendentes" detail="Abre a Central de Mídia automaticamente quando houver uma coletiva que dependa de você." checked={settings.general.autoOpenPressConferences} onChange={value=>updateGeneral("autoOpenPressConferences",value)}/>
@@ -70,7 +83,6 @@ export default function GlobalSettingsView() {
       <em>SOMENTE NOVOS SAVES</em>
     </section>
 
-    <DatabaseStatusPanel/>
   </div>;
 }
 

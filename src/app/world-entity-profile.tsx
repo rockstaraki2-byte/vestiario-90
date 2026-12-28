@@ -6,6 +6,7 @@ import { Trophy, X } from "lucide-react";
 import { professionalCompetitionById, type ProfessionalCompetitionId } from "@/data/brazil-2026/competitions";
 import { parallelLeagueById, sortedParallelStandings, type ParallelLeagueState, type WorldLeagueTeam } from "@/game-engine/world-leagues";
 import type { SeasonState } from "@/game-engine/season";
+import TeamBadge from "./team-badge";
 import styles from "./fm-experience.module.css";
 
 type WorldEntity={type:"club"|"competition";id:string;competitionId:ProfessionalCompetitionId};
@@ -17,7 +18,7 @@ export default function WorldEntityProfile({season,entity,onClose}:{season:Seaso
  if(!league)return <Backdrop onClose={onClose}><div className={styles.profileNarrative}><span>MUNDO</span><h3>{definition.name}</h3><p>Esta competição ainda não foi hidratada neste save. Em um novo save, ela será carregada a partir do snapshot atual.</p></div></Backdrop>;
  const team=entity.type==="club"?league.teams.find(item=>item.id===entity.id):undefined;
  const tabs=team?["Elenco","Visão geral","Resultados"]:["Classificação","Estatísticas"];
- return <Backdrop onClose={onClose}><header className={styles.entityTop}><div>{team?<Image src={team.imageUrl||"/generic-club.svg"} alt={team.name} width={58} height={58}/>:<Trophy size={48}/>}<span><small>{definition.country} • {definition.shortName}</small><h2>{team?.name??definition.name}</h2><p>{team?`${rosterFor(league,team,entity.competitionId).length} jogadores • força ${Math.round(team.strength)}`:`${league.teams.length} clubes • temporada ${season.year}`}</p></span></div><button onClick={onClose}><X/></button></header><nav className={styles.entityTabs}>{tabs.map(item=><button key={item} className={tab===item?styles.entityTabActive:""} onClick={()=>setTab(item)}>{item}</button>)}</nav><div className={styles.entityContent}>{team?<ClubWorldProfile league={league} team={team} competitionId={entity.competitionId} tab={tab}/>:<CompetitionWorldProfile league={league} competitionId={entity.competitionId} tab={tab}/>}</div></Backdrop>;
+ return <Backdrop onClose={onClose}><header className={styles.entityTop}><div>{team?<TeamBadge name={team.name} src={team.imageUrl} size={58} />:<Trophy size={48}/>}<span><small>{definition.country} • {definition.shortName}</small><h2>{team?.name??definition.name}</h2><p>{team?`${rosterFor(league,team,entity.competitionId).length} jogadores • força ${Math.round(team.strength)}`:`${league.teams.length} clubes • temporada ${season.year}`}</p></span></div><button onClick={onClose}><X/></button></header><nav className={styles.entityTabs}>{tabs.map(item=><button key={item} className={tab===item?styles.entityTabActive:""} onClick={()=>setTab(item)}>{item}</button>)}</nav><div className={styles.entityContent}>{team?<ClubWorldProfile league={league} team={team} competitionId={entity.competitionId} tab={tab}/>:<CompetitionWorldProfile league={league} competitionId={entity.competitionId} tab={tab}/>}</div></Backdrop>;
 }
 
 function Backdrop({children,onClose}:{children:React.ReactNode;onClose:()=>void}){return <div className={styles.entityBackdrop} onClick={onClose}><section className={styles.entitySheet} onClick={event=>event.stopPropagation()}>{children}</section></div>}

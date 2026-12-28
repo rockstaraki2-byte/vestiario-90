@@ -37,7 +37,7 @@
 .fortnight header button,.fmCard header button{font-size:9px;color:#73df81}
 .fortnight>div{padding:9px;gap:6px}
 .fortnight>div>button{min-width:72px;height:80px;border-color:#29445b;background:#0b1725}
-.fortnight button small{font-size:7px}.fortnight button b{font-size:19px}.fortnight button span{font-size:8px}
+.fortnight button small{font-size:7px}.fortnight button b{font-size:19px}.fortnight button span{font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
 .todayDay{box-shadow:inset 0 3px #5bd36e;border-color:#3d8a57!important}
 .matchDay{background:linear-gradient(160deg,#163b2c,#0e1e2d)!important;border-color:#376e55!important}
 .matchDay span{color:#75e38b!important}

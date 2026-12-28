@@ -9,7 +9,7 @@ import { academySquads, annualYouthIntake, humanMarketProfile, medicalDepth, sco
 import { opponentAnalystReport, postMatchAnalysis, staffDashboard } from "@/game-engine/staff-analytics";
 import { buildDressingRoomNetwork, playerInfluence } from "@/game-engine/social";
 import { agentProfile, dominantMediaNarrative, managerIdentity } from "@/game-engine/immersion";
-import { openFmEntity } from "./fm-nav";
+import { openFmEntity } from "./manager-context";
 import styles from "./fm-depth-view.module.css";
 
 export const V6_DEPTH_SCREENS=["Treino","Centro Médico","Dinâmica social","Scouting","Base","Staff","Reunião de staff","Análise de jogo","Adversário","Perfil do treinador","Histórico","Rivalidades"] as const;

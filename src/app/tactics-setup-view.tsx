@@ -8,7 +8,7 @@ import type { MatchdayRole } from "@/game-engine/season";
 import { TRAINING_PLAN_DETAILS, TRAINING_PLANS, suggestedTrainingPlan, type TrainingPlan } from "@/game-engine/training";
 import { lineupPlacements } from "@/game-engine/tactics-layout";
 import { selectSquadForFormation, type SquadSelectionMode } from "@/game-engine/squad-selection";
-import { clampTacticalPoint, tacticalFitMultiplier, tacticalZone, type TacticalPoint } from "@/game-engine/tactical-position";
+import { clampTacticalPoint, tacticalFitMultiplier, tacticalFitPercent, tacticalZone, type TacticalPoint } from "@/game-engine/tactical-position";
 import { applyTacticalStyle, TACTICAL_STYLE_PRESETS } from "@/game-engine/tactical-presets";
 import { defaultInPossessionShape, defaultOutOfPossessionShape, defaultPlayerInstruction, IN_POSSESSION_SHAPES, OUT_OF_POSSESSION_SHAPES, PLAYER_DUTIES, PLAYER_PHASE_ROLES, tacticalFamiliarity, type PlayerDuty, type PlayerPhaseRole } from "@/game-engine/tactical-phases";
 import { cloneTactic, loadTacticalPlans, persistTacticalPlans, TACTICAL_SCENARIOS, type SavedTacticPlan, type TacticalScenario } from "./tactical-library";
@@ -80,12 +80,16 @@ export default function TacticsSetupView({club,opponent,isHome,competitionName,s
    <button className={styles.commandPlay} disabled={!selectionReady} onClick={onPlay}><Play size={15} fill="currentColor"/><span>{selectionReady?"IR PARA A PARTIDA":validLineupIds.length!==11?`XI ${validLineupIds.length}/11`:`BANCO ${validBenchIds.length}/${requiredBench}`}</span></button>
   </section>
 
+  <section className={styles.bichoSlip} aria-label="Nota do bicho da rodada">
+   <span>BICHO DA RODADA</span><b>Concentração e três pontos</b><small>Folclore de vestiário • não altera o caixa nem as finanças da carreira.</small>
+  </section>
+
   <nav className={styles.mobileTabs}>{MOBILE_TABS.map(tab=><button key={tab} className={mobileTab===tab?styles.mobileTabActive:""} onClick={()=>setMobileTab(tab)}>{tab==="Campo"?<Move/>:tab==="Tática"?<SlidersHorizontal/>:tab==="Escalação"?<Users/>:<Lightbulb/>}<span>{tab}</span></button>)}</nav>
 
   <div className={styles.layout}>
    <section className={`${styles.pitchCard} ${mobileClass("Campo")}`}>
     <header><div><span>QUADRO TÁTICO FLEXÍVEL</span><h2>{home.name} <i>vs</i> {away.name}</h2></div><div className={styles.summary}><b>{tactic.formation}</b><small>{validLineupIds.length}/11 titulares • {validBenchIds.length}/{requiredBench} banco</small></div></header>
-    <div className={styles.pitch} ref={pitchRef}><div className={styles.half}/><div className={styles.circle}/><div className={`${styles.box} ${styles.topBox}`}/><div className={`${styles.box} ${styles.bottomBox}`}/>{placements.map(({player,point})=>{const fit=Math.round(tacticalFitMultiplier(player,point)*100),role=roles[player.id]??naturalRole(player);return <button key={player.id} className={`${styles.player} ${dragging===player.id?styles.dragging:""}`} style={{left:`${point.x}%`,top:`${point.y}%`}} onPointerDown={event=>startDrag(event,player.id)} onPointerMove={event=>movePlayer(event,player.id)} onPointerUp={()=>setDragging(null)} onPointerCancel={()=>setDragging(null)} title={`${player.name} • ${role} • ${tacticalZone(point)} • encaixe ${fit}%`}><span>{role}</span><b>{player.name.split(" ")[0]}</b><small>OVR {player.overall} • {fit}%</small></button>})}</div>
+    <div className={styles.pitch} ref={pitchRef}><div className={styles.half}/><div className={styles.circle}/><div className={`${styles.box} ${styles.topBox}`}/><div className={`${styles.box} ${styles.bottomBox}`}/>{placements.map(({player,point})=>{const fit=tacticalFitPercent(player,point),role=roles[player.id]??naturalRole(player);return <button key={player.id} className={`${styles.player} ${dragging===player.id?styles.dragging:""}`} style={{left:`${point.x}%`,top:`${point.y}%`}} onPointerDown={event=>startDrag(event,player.id)} onPointerMove={event=>movePlayer(event,player.id)} onPointerUp={()=>setDragging(null)} onPointerCancel={()=>setDragging(null)} title={`${player.name} • ${role} • ${tacticalZone(point)} • encaixe ${fit}%`}><span>{role}</span><b>{player.name.split(" ")[0]}</b><small>OVR {player.overall} • {fit}%</small></button>})}</div>
     <div className={styles.pitchFooter}><span><Users/> OVR efetivo <b>{avgOverall||"—"}</b></span><span><Shield/> Condição <b>{avgCondition||"—"}%</b></span><small><Move/> Arraste os jogadores para ajustar o posicionamento.</small></div>
    </section>
 

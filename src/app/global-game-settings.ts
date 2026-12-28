@@ -1,24 +1,34 @@
 import {
   DEFAULT_GAME_PREFERENCES,
+  GLOBAL_GAME_SETTINGS_STORAGE_KEY,
+  normalizeManagementMode,
+  responsibilitiesForManagementMode,
   type GamePreferences,
-} from "@/game-engine/game-preferences";
+  type ManagementMode,
+} from "../game-engine/game-preferences";
 
 export type GlobalGameSettings = {
   general: GamePreferences["general"];
+  managementMode: ManagementMode;
 };
 
-const STORAGE_KEY = "v90:global-game-settings:1";
+type PartialGlobalGameSettings = {
+  general?: Partial<GamePreferences["general"]>;
+  managementMode?: unknown;
+};
 
 export const DEFAULT_GLOBAL_GAME_SETTINGS: GlobalGameSettings = {
   general: { ...DEFAULT_GAME_PREFERENCES.general },
+  managementMode: "complete",
 };
 
-export function hydrateGlobalGameSettings(value?: Partial<GlobalGameSettings>): GlobalGameSettings {
+export function hydrateGlobalGameSettings(value?: PartialGlobalGameSettings): GlobalGameSettings {
   return {
     general: {
       ...DEFAULT_GLOBAL_GAME_SETTINGS.general,
       ...(value?.general ?? {}),
     },
+    managementMode: normalizeManagementMode(value?.managementMode),
   };
 }
 
@@ -26,7 +36,7 @@ export function loadGlobalGameSettings(): GlobalGameSettings {
   if (typeof window === "undefined") return hydrateGlobalGameSettings();
   try {
     return hydrateGlobalGameSettings(
-      JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<GlobalGameSettings>,
+      JSON.parse(localStorage.getItem(GLOBAL_GAME_SETTINGS_STORAGE_KEY) ?? "{}") as PartialGlobalGameSettings,
     );
   } catch {
     return hydrateGlobalGameSettings();
@@ -35,7 +45,7 @@ export function loadGlobalGameSettings(): GlobalGameSettings {
 
 export function saveGlobalGameSettings(settings: GlobalGameSettings) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrateGlobalGameSettings(settings)));
+  localStorage.setItem(GLOBAL_GAME_SETTINGS_STORAGE_KEY, JSON.stringify(hydrateGlobalGameSettings(settings)));
 }
 
 export function applyGlobalGeneralSettings(
@@ -44,7 +54,7 @@ export function applyGlobalGeneralSettings(
 ): GamePreferences {
   return {
     ...preferences,
-    responsibilities: { ...preferences.responsibilities },
+    responsibilities: responsibilitiesForManagementMode(settings.managementMode),
     match: { ...preferences.match },
     general: { ...preferences.general, ...settings.general },
   };
