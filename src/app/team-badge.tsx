@@ -87,6 +87,7 @@ export default function TeamBadge({ name, src, transfermarktId, kind = "club", s
       height={size}
       sizes={`${size}px`}
       quality={75}
+      unoptimized
       loading="lazy"
       decoding="async"
       onLoad={() => setSourceState({ key: sourceKey, stage, loaded: true })}
