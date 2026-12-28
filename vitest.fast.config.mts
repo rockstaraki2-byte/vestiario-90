@@ -6,6 +6,8 @@ export default defineConfig({
       "src/app/global-game-settings.test.ts",
       "src/app/news-editorial.test.ts",
       "src/game-engine/calendar-world-sync.test.ts",
+      "src/game-engine/continue-flow.test.ts",
+      "src/game-engine/cup-opponent.test.ts",
       "src/game-engine/game-preferences.test.ts",
       "src/game-engine/live-match.test.ts",
       "src/game-engine/live-match-performance.test.ts",

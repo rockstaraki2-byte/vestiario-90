@@ -437,13 +437,41 @@ export function respondInternationalIncoming(state: SeasonState, offerId: string
   const market = hydrateInternationalMarket(state.internationalMarket);
   const offer = market.offers.find((item) => item.id === offerId);
   if (!offer || offer.direction !== "Saída" || offer.status !== "Pendente") return { state, message: "Proposta internacional indisponível." };
+  const message = accept
+    ? `Você aceitou a proposta de ${offer.externalClubName} por ${offer.playerName}.`
+    : `Você recusou a proposta de ${offer.externalClubName} por ${offer.playerName}.`;
+  const world = {
+    ...state.livingWorld,
+    inbox: state.livingWorld.inbox.map((event) =>
+      event.id === `intl-offer-inbox-${offer.id}`
+        ? { ...event, unread: false, resolved: true, resolution: message }
+        : event,
+    ),
+  };
+  const saga = market.negotiations?.find((item) => item.offerId === offerId);
   if (!accept) {
     offer.status = "Recusada";
-    offer.message = "A diretoria recusou a oferta internacional.";
-    return { state: { ...state, internationalMarket: market }, message: offer.message };
+    offer.message = message;
+    if (saga) {
+      saga.stage = "Encerrada";
+      saga.nextActionDate = state.currentDate;
+      addTimeline(saga, state.currentDate, "Treinador recusa proposta", message);
+    }
+    return { state: { ...state, internationalMarket: market, livingWorld: world }, message };
   }
   offer.status = "Aceita";
-  return finishIncoming(state, market, offer);
+  const finished = finishIncoming({ ...state, livingWorld: world }, market, offer);
+  if (offer.status === "Aceita") {
+    offer.status = "Expirada";
+    offer.message = finished.message;
+  }
+  if (saga) {
+    const resolvedOffer = finished.state.internationalMarket.offers.find((item) => item.id === offerId);
+    saga.stage = resolvedOffer?.status === "Concluída" ? "Concluída" : "Encerrada";
+    saga.nextActionDate = state.currentDate;
+    addTimeline(saga, state.currentDate, "Treinador aceita proposta", finished.message);
+  }
+  return { ...finished, state: { ...finished.state, internationalMarket: market, livingWorld: world } };
 }
 
 export function reviewInternationalIncomingByBoard(state: SeasonState, offerId: string): InternationalMarketResult {
@@ -484,7 +512,7 @@ function createIncomingSaga(state: SeasonState, market: InternationalMarketState
   addTimeline(saga, state.currentDate, "Proposta internacional recebida", `${offer.externalClubName} apresentou ${formatEur(offer.feeEur)} por ${offer.playerName}. A diretoria vai decidir nos próximos dias.`);
   sagas(market).unshift(saga);
   publish(world, `intl-offer-news-${offer.id}`, `${offer.externalClubName} procura ${offer.playerName}`, `O clube apresentou uma proposta ao seu time. A operação ainda depende da diretoria e do atleta.`, state.currentRound);
-  inform(world, `intl-offer-inbox-${offer.id}`, `Proposta internacional por ${offer.playerName}`, `${offer.externalClubName} ofereceu ${formatEur(offer.feeEur)}. A diretoria fará a avaliação e informará sua decisão; o treinador não precisa responder à proposta.`, state.currentRound);
+  inform(world, `intl-offer-inbox-${offer.id}`, `Proposta internacional por ${offer.playerName}`, `${offer.externalClubName} ofereceu ${formatEur(offer.feeEur)}. A proposta aguarda sua decisão na Diretoria ou em Mercado → Propostas.`, state.currentRound);
 }
 
 function processEntrySaga(state: SeasonState, market: InternationalMarketState, world: LivingWorldState, saga: InternationalSaga, rng: SeededRng) {
@@ -611,63 +639,6 @@ function processEntrySaga(state: SeasonState, market: InternationalMarketState, 
   return state;
 }
 
-function processExitSaga(state: SeasonState, market: InternationalMarketState, world: LivingWorldState, saga: InternationalSaga, rng: SeededRng) {
-  const offer = market.offers.find((item) => item.id === saga.offerId);
-  const club = state.league.clubs.find((item) => item.id === state.selectedClubId)!;
-  const player = club.players.find((item) => item.id === saga.playerId);
-  if (!offer || !player) {
-    saga.stage = "Encerrada";
-    return state;
-  }
-  if (saga.stage === "Análise da diretoria") {
-    const ratio = offer.feeEur / Math.max(300_000, player.marketValueEur ?? 1_000_000);
-    const same = club.players.filter((candidate) => candidate.position === player.position);
-    const accept = (player.transferListed && ratio >= 0.9) || (player.wantsToLeave && ratio >= 0.92) || (player.age >= 31 && ratio >= 0.98) || (ratio >= 1.2 && same.length >= 3);
-    if (!accept) {
-      offer.status = "Recusada";
-      saga.stage = "Encerrada";
-      addTimeline(saga, state.currentDate, "Diretoria recusa oferta", `O clube rejeitou ${formatEur(offer.feeEur)} e manteve ${player.name} no planejamento.`);
-      inform(world, `intl-in-reject-${saga.id}`, `Diretoria recusa oferta por ${player.name}`, `A proposta do ${offer.externalClubName} foi rejeitada. O atleta permanece no planejamento.`, state.currentRound);
-      publish(world, `intl-in-reject-news-${saga.id}`, `${club.name} rejeita oferta por ${player.name}`, `A diretoria não aceitou os termos apresentados pelo ${offer.externalClubName}.`, state.currentRound);
-      return state;
-    }
-    offer.status = "Aceita";
-    saga.stage = "Termos pessoais";
-    saga.nextActionDate = addDays(state.currentDate, rng.integer(1, 2));
-    addTimeline(saga, state.currentDate, "Diretoria aceita negociar", `A proposta de ${formatEur(offer.feeEur)} foi aceita. Agora a decisão passa pelo jogador.`);
-    inform(world, `intl-in-board-${saga.id}`, `Diretoria aceita proposta por ${player.name}`, `O clube aceitou negociar com ${offer.externalClubName}. O jogador e seu estafe ainda precisam aprovar a mudança.`, state.currentRound);
-    return state;
-  }
-  if (saga.stage === "Termos pessoais") {
-    const prestige = PROFESSIONAL_COMPETITIONS.find((competition) => competition.id === offer.externalCompetitionId)?.clubs.find((external) => external.name === offer.externalClubName)?.marketValueEur ?? 0;
-    const chance = clamp(55 + (player.wantsToLeave ? 18 : 0) + (player.personality === "Ambicioso" ? 8 : 0) + (prestige > club.marketValueEur ? 8 : 0), 18, 94);
-    if (rng.integer(1, 100) > chance) {
-      offer.status = "Recusada";
-      saga.stage = "Encerrada";
-      addTimeline(saga, state.currentDate, "Jogador decide ficar", `${player.name} recusou os termos e permanecerá no ${club.name}.`);
-      inform(world, `intl-in-player-stay-${saga.id}`, `${player.name} recusa transferência`, `O jogador optou por permanecer no clube após conversar com seu estafe.`, state.currentRound, "Empresário");
-      publish(world, `intl-in-stay-news-${saga.id}`, `${player.name} permanece no ${club.name}`, `O atleta não chegou a acordo com ${offer.externalClubName}.`, state.currentRound);
-      return state;
-    }
-    saga.stage = "Documentação";
-    saga.nextActionDate = addDays(state.currentDate, rng.integer(1, 3));
-    addTimeline(saga, state.currentDate, "Jogador aceita mudança", `${player.name} aceitou o projeto de ${offer.externalClubName}. Falta concluir a documentação.`);
-    inform(world, `intl-in-player-agree-${saga.id}`, `${player.name} aceita proposta`, `O atleta aceitou a mudança. O jurídico agora prepara o registro e a documentação.`, state.currentRound, "Empresário");
-    return state;
-  }
-  if (saga.stage === "Documentação") {
-    const result = finishIncoming({ ...state, internationalMarket: market }, market, offer);
-    saga.stage = "Concluída";
-    addTimeline(saga, state.currentDate, "Venda registrada", result.message);
-    const resultMarket = hydrateInternationalMarket(result.state.internationalMarket);
-    resultMarket.negotiations = sagas(market);
-    publish(world, `intl-sale-done-${saga.id}`, `${player.name} deixa o ${club.name}`, `A transferência para ${offer.externalClubName} foi concluída por ${formatEur(offer.feeEur)}.`, state.currentRound, "neutral");
-    inform(world, `intl-sale-inbox-${saga.id}`, `Saída concluída: ${player.name}`, result.message, state.currentRound);
-    return { ...result.state, internationalMarket: resultMarket, livingWorld: world };
-  }
-  return state;
-}
-
 export function processInternationalMarketRound(state: SeasonState): SeasonState {
   const market = hydrateInternationalMarket(state.internationalMarket);
   let world = cloneWorld(state.livingWorld);
@@ -678,12 +649,19 @@ export function processInternationalMarketRound(state: SeasonState): SeasonState
     for (const offer of market.offers.filter((item) => item.direction === "Saída" && item.status === "Pendente")) {
       createIncomingSaga(nextState, market, world, offer);
     }
+    for (const offer of market.offers) {
+      if (offer.direction !== "Saída" || offer.status === "Pendente") continue;
+      const eventId = `intl-offer-inbox-${offer.id}`;
+      world.inbox = world.inbox.map((event) =>
+        event.id === eventId && !event.resolved
+          ? { ...event, unread: false, resolved: true, resolution: offer.message }
+          : event,
+      );
+    }
     for (const saga of sagas(market)) {
-      if (!active(saga) || saga.nextActionDate > state.currentDate) continue;
+      if (saga.direction !== "Entrada" || !active(saga) || saga.nextActionDate > state.currentDate) continue;
       const rng = new SeededRng(`${state.baseSeed}:${saga.id}:${state.currentDate}:${saga.stage}`);
-      nextState = saga.direction === "Entrada"
-        ? processEntrySaga(nextState, market, world, saga, rng)
-        : processExitSaga(nextState, market, world, saga, rng);
+      nextState = processEntrySaga(nextState, market, world, saga, rng);
       world = nextState.livingWorld;
     }
   }

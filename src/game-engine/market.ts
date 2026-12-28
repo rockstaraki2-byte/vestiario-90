@@ -446,13 +446,53 @@ export function respondToIncomingOffer(state: SeasonState, offerId: string, acce
   if (!offer || offer.status !== "Pendente" || offer.sellerClubId !== state.selectedClubId) {
     return { state, message: "Proposta não disponível." };
   }
+  let nextState: SeasonState;
+  let message: string;
   if (!accept) {
     offer.status = "Recusada";
-    offer.message = "A proposta foi recusada pela diretoria.";
-    return { state: { ...state, league, market }, message: offer.message };
+    offer.message = "A proposta foi recusada pelo treinador.";
+    nextState = { ...state, league, market };
+    message = offer.message;
+  } else if (!isTransferWindowOpen(state.currentRound)) {
+    offer.status = "Aceita";
+    offer.message = "Proposta aceita. O registro será concluído na próxima janela de transferências.";
+    nextState = { ...state, league, market };
+    message = offer.message;
+  } else {
+    offer.status = "Aceita";
+    const result = completeOffer(state, league, market, offer);
+    nextState = { ...state, league, market, lineupIds: result.lineupIds, benchIds: result.benchIds };
+    message = result.message;
+    if (!result.ok && offer.status === "Aceita") {
+      offer.status = "Expirada";
+      offer.message = message;
+    }
   }
-  offer.status = "Aceita";
-  return concludeAcceptedOffer({ ...state, league, market }, offer.id);
+
+  const resolvedOffer = nextState.market.offers.find((item) => item.id === offerId);
+  const marketCopy = cloneMarket(nextState.market);
+  const saga = negotiations(marketCopy).find((item) => item.offerId === offerId);
+  if (saga) {
+    saga.stage = resolvedOffer?.status === "Concluída" ? "Concluída" : accept && resolvedOffer?.status === "Aceita" ? "Documentação" : "Encerrada";
+    saga.nextActionDate = nextState.currentDate;
+    log(
+      saga,
+      nextState.currentDate,
+      accept ? "Treinador aceita proposta" : "Treinador recusa proposta",
+      message,
+      accept ? "positive" : "negative",
+    );
+  }
+  const inboxId = `market-incoming-${offerId}`;
+  const livingWorld = {
+    ...nextState.livingWorld,
+    inbox: nextState.livingWorld.inbox.map((event) =>
+      event.id === inboxId
+        ? { ...event, unread: false, resolved: true, resolution: message }
+        : event,
+    ),
+  };
+  return { state: { ...nextState, market: marketCopy, livingWorld }, message };
 }
 
 /* Compatibilidade para chamadas antigas e testes. O novo fluxo automático não usa esta resolução instantânea. */
@@ -1239,7 +1279,49 @@ export function processMarketRound(state: SeasonState): SeasonState {
   if (market.lastProcessedDate !== state.currentDate) {
     market.lastProcessedDate = state.currentDate;
     for (const offer of market.offers) ensureIncomingSaga(ctx, offer);
-    for (const item of negotiations(market)) processSaga(ctx, item);
+    for (const offer of market.offers) {
+      if (offer.sellerClubId !== state.selectedClubId || offer.status === "Pendente") continue;
+      const eventId = `market-incoming-${offer.id}`;
+      ctx.world.inbox = ctx.world.inbox.map((event) =>
+        event.id === eventId && !event.resolved
+          ? { ...event, unread: false, resolved: true, resolution: offer.message }
+          : event,
+      );
+    }
+    // Offers received by the user's club stay open until the manager accepts
+    // or rejects them. Other club-to-club negotiations continue automatically.
+    for (const item of negotiations(market)) {
+      if (item.direction !== "Saída") processSaga(ctx, item);
+    }
+    if (isTransferWindowOpen(state.currentRound)) {
+      for (const offer of market.offers) {
+        if (offer.sellerClubId !== state.selectedClubId || offer.status !== "Aceita") continue;
+        const result = completeOffer(state, league, market, offer);
+        const registered = result.ok;
+        if (registered) {
+          ctx.lineupIds = result.lineupIds;
+          ctx.benchIds = result.benchIds;
+        } else if (offer.status === "Aceita") {
+          offer.status = "Expirada";
+          offer.message = result.message;
+        }
+        const saga = negotiations(market).find((item) => item.offerId === offer.id);
+        if (saga) {
+          saga.stage = registered ? "Concluída" : "Encerrada";
+          saga.nextActionDate = state.currentDate;
+          log(saga, state.currentDate, registered ? "Registro concluído" : "Registro encerrado", offer.message, registered ? "positive" : "negative");
+        }
+        const registrationEventId = `market-registration-${offer.id}`;
+        addInbox(ctx.world, registrationEventId, "Diretoria", registered ? "Transferência registrada" : "Transferência não registrada", offer.message, state.currentRound);
+        const registrationEvent = ctx.world.inbox.find((event) => event.id === registrationEventId);
+        if (registrationEvent) {
+          registrationEvent.unread = false;
+          registrationEvent.resolved = true;
+          registrationEvent.resolution = offer.message;
+        }
+        addNews(ctx.world, `market-registration-news-${offer.id}`, registered ? "Transferência registrada" : "Proposta não registrada", offer.message, state.currentRound, registered ? "neutral" : "negative");
+      }
+    }
   }
 
   const alreadyProcessedRound = market.lastProcessedRound === state.currentRound;

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Database, RotateCcw, Settings, ShieldCheck } from "lucide-react";
 import type { LandingScreen } from "@/game-engine/game-preferences";
-import DatabaseStatusPanel from "./database-status-panel";
 import {
   DEFAULT_GLOBAL_GAME_SETTINGS,
   loadGlobalGameSettings,
@@ -84,7 +83,6 @@ export default function GlobalSettingsView() {
       <em>SOMENTE NOVOS SAVES</em>
     </section>
 
-    <DatabaseStatusPanel/>
   </div>;
 }
 

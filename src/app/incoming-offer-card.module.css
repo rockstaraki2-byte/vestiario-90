@@ -1,0 +1,18 @@
+.card{min-width:0;border:1px solid #29443a;background:linear-gradient(145deg,#0d1e18,#091512);border-radius:11px;padding:13px;display:flex;flex-direction:column;gap:8px}
+.banner{position:fixed;z-index:50;top:96px;right:22px;width:min(410px,calc(100vw - 286px));box-shadow:0 18px 55px #0009}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.headingActions{display:flex;align-items:center;gap:6px}
+.dismiss{width:24px;height:24px;border:1px solid #385447;border-radius:50%;background:#101c18;color:#dbe9e2;font-size:16px;line-height:1;cursor:pointer}
+.dismiss:hover{background:#263a31}
+.heading span{color:#d9ff43;font-size:8px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.heading em{font-style:normal;color:#e9d992;background:#302b1c;border-radius:99px;padding:4px 7px;font-size:8px;font-weight:800}
+.card h3{font-size:12px;line-height:1.35;color:#e8f1ed}
+.card>strong{font-size:17px;color:#d9ff43}
+.card>p{margin:0;color:#81998f;font-size:9px;line-height:1.45}
+.actions{display:flex;gap:7px;margin-top:3px}
+.actions button{min-height:34px;border:1px solid #385447;border-radius:7px;padding:0 11px;font-size:8px;font-weight:900;letter-spacing:.04em;cursor:pointer}
+.accept{background:#d9ff43;color:#111b14;border-color:#d9ff43!important}
+.reject{background:#201918;color:#e6a7a1;border-color:#543331!important}
+.openBoard{background:#101c18;color:#dbe9e2}
+.actions button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media(max-width:850px){.banner{top:84px;right:12px;width:min(390px,calc(100vw - 24px))}}

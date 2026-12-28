@@ -25,6 +25,24 @@ export type LivingWorldState={
  sequence:number;inbox:WorldInboxEvent[];news:WorldNews[];lastDailyRound?:number;lastNarrativeDay?:number;
 };
 
+export function incomingOfferInboxEventId(source:"domestic"|"international",offerId:string){
+ return source==="international"?`intl-offer-inbox-${offerId}`:`market-incoming-${offerId}`;
+}
+
+export function dismissIncomingOfferNotice(world:LivingWorldState,eventId:string):LivingWorldState{
+ const event=world.inbox.find(item=>item.id===eventId);
+ if(!event||event.resolved)return world;
+ return{
+  ...world,
+  inbox:world.inbox.map(item=>item.id===eventId?{
+   ...item,
+   unread:false,
+   resolved:true,
+   resolution:"Aviso dispensado. A proposta continua disponível na Diretoria e em Mercado → Propostas.",
+  }:item),
+ };
+}
+
 const clamp=(v:number)=>Math.max(0,Math.min(100,Math.round(v)));
 const metric=(value:number,delta=0)=>clamp(value+delta);
 

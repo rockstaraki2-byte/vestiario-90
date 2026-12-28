@@ -89,3 +89,21 @@
   .matchdayBrief{border-radius:12px!important}
 }
 @media(max-width:390px){.teamEventBlock p small{display:block;width:100%}.scoreLine>b{font-size:12px!important}}
+
+/* The field, live orders and commentary share one matchday workspace. */
+.matchWorkspace{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(330px,.92fr);gap:8px;align-items:start}
+.matchPrimary,.matchSecondary{display:grid;gap:8px;align-content:start;min-width:0}
+.matchGrid{display:block;min-width:0}
+.controlColumn{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:start}
+.substitutionPanel{grid-column:1/-1}
+.pitch{height:310px!important;margin:8px!important}
+.narrationList{max-height:190px;overscroll-behavior:contain}
+.narrationPanel .narrationList>div{padding-block:5px}
+@media(max-width:850px){.matchWorkspace{grid-template-columns:minmax(0,1fr)}.matchPrimary,.matchSecondary{gap:7px}}
+@media(max-width:720px){
+  .pitch{height:270px!important;margin:6px!important}
+  .controlColumn{grid-template-columns:minmax(0,1fr)!important}
+  .substitutionPanel{grid-column:auto}
+  .narrationList{max-height:155px}
+}
+@media(max-width:390px){.pitch{height:250px!important}}

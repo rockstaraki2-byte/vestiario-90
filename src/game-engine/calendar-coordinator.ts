@@ -106,6 +106,7 @@ export type ClubCommitment={
  stage:string;
  opponentName:string;
  opponentClubId?:string;
+ opponentImageUrl?:string;
  isHome:boolean;
  played:boolean;
  score?:string;
@@ -117,11 +118,11 @@ export function clubCommitments(state:SeasonState):ClubCommitment[]{
  const club=state.league.clubs.find(item=>item.id===state.selectedClubId)??state.league.clubs[0],items:ClubCommitment[]=[];
  for(const fixture of state.league.fixtures.filter(f=>f.homeClubId===club.id||f.awayClubId===club.id)){
   if(!fixture.date)continue;const isHome=fixture.homeClubId===club.id,opponentId=isHome?fixture.awayClubId:fixture.homeClubId,opponent=state.league.clubs.find(item=>item.id===opponentId);
-  items.push({id:fixture.id,kind:"league",date:fixture.date,competition:state.league.competitionName??"Liga",stage:`Rodada ${fixture.round}`,opponentName:opponent?.name??"Adversário",opponentClubId:opponent?.id,isHome,played:fixture.played,score:fixture.played?`${fixture.homeGoals??0} × ${fixture.awayGoals??0}`:undefined,originalDate:fixture.originalDate,rescheduledReason:fixture.rescheduledReason});
+  items.push({id:fixture.id,kind:"league",date:fixture.date,competition:state.league.competitionName??"Liga",stage:`Rodada ${fixture.round}`,opponentName:opponent?.name??"Adversário",opponentClubId:opponent?.id,opponentImageUrl:opponent?.imageUrl,isHome,played:fixture.played,score:fixture.played?`${fixture.homeGoals??0} × ${fixture.awayGoals??0}`:undefined,originalDate:fixture.originalDate,rescheduledReason:fixture.rescheduledReason});
  }
  for(const tournament of state.worldCompetitions.tournaments)for(const match of tournament.matches.filter(item=>item.home.activeClubId===club.id||item.away.activeClubId===club.id)){
   const isHome=match.home.activeClubId===club.id,opponent=isHome?match.away:match.home;
-  items.push({id:match.id,kind:"cup",date:match.date,competition:tournament.definition.shortName,stage:match.stage,opponentName:opponent.name,opponentClubId:opponent.activeClubId,isHome,played:match.played,score:match.played?`${match.homeGoals??0} × ${match.awayGoals??0}`:undefined,originalDate:match.originalDate,rescheduledReason:match.rescheduledReason});
+  items.push({id:match.id,kind:"cup",date:match.date,competition:tournament.definition.shortName,stage:match.stage,opponentName:opponent.name,opponentClubId:opponent.activeClubId,opponentImageUrl:opponent.imageUrl,isHome,played:match.played,score:match.played?`${match.homeGoals??0} × ${match.awayGoals??0}`:undefined,originalDate:match.originalDate,rescheduledReason:match.rescheduledReason});
  }
  return items.sort((a,b)=>a.date.localeCompare(b.date)||(a.kind===b.kind?0:a.kind==="cup"?-1:1));
 }
