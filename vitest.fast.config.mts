@@ -4,13 +4,16 @@ export default defineConfig({
   test: {
     include: [
       "src/app/global-game-settings.test.ts",
+      "src/app/live-match-pitch-model.test.ts",
       "src/app/news-editorial.test.ts",
       "src/game-engine/calendar-world-sync.test.ts",
       "src/game-engine/continue-flow.test.ts",
       "src/game-engine/cup-opponent.test.ts",
       "src/game-engine/game-preferences.test.ts",
+      "src/game-engine/international-offer-window.test.ts",
       "src/game-engine/live-match.test.ts",
       "src/game-engine/live-match-performance.test.ts",
+      "src/game-engine/market-realism.test.ts",
       "src/game-engine/match.test.ts",
       "src/game-engine/rng.test.ts",
       "src/game-engine/squad-selection.test.ts",

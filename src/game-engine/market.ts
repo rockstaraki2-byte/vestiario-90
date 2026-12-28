@@ -3,6 +3,8 @@ import type { LeagueClub, LeaguePlayer, LeagueWorld } from "./league";
 import type { SeasonState } from "./season";
 import { applyArrivalImpact, applyDepartureImpact } from "./social";
 import type { LivingWorldState, WorldEventKind } from "./world-events";
+import { professionalCompetitionById } from "../data/brazil-2026/competitions";
+import { affordableTransferTerms, deriveClubEconomics, playerApproachIsPlausible } from "./market-realism";
 
 export type TransferOfferType = "Compra" | "Empréstimo";
 export type TransferOfferStatus = "Pendente" | "Aceita" | "Recusada" | "Concluída" | "Expirada";
@@ -19,6 +21,9 @@ export type TransferOffer = {
   status: TransferOfferStatus;
   message: string;
   personalTermsAgreed?: boolean;
+  buyerBudgetBeforeEur?: number;
+  buyerWageHeadroomBeforeBrlMonthly?: number;
+  windowKey?: string;
 };
 export type TransferRecord = {
   id: string;
@@ -33,6 +38,10 @@ export type TransferRecord = {
   managerName?: string;
   strategy?: string;
   reason?: string;
+  salaryBrlMonthly?: number;
+  buyerBudgetBeforeEur?: number;
+  buyerWageHeadroomBeforeBrlMonthly?: number;
+  windowKey?: string;
 };
 export type TransferNegotiationStage =
   | "Análise da diretoria"
@@ -103,6 +112,45 @@ export function clubWageSpend(club: LeagueClub) {
 }
 export function estimatedPlayerValue(player: LeaguePlayer) {
   return player.marketValueEur ?? Math.max(300_000, (player.overall - 55) * 550_000);
+}
+function clubEconomy(club: LeagueClub, competitionId: string) {
+  return deriveClubEconomics({
+    competitionId,
+    country: professionalCompetitionById(competitionId as Parameters<typeof professionalCompetitionById>[0]).country,
+    reputation: club.reputation,
+    clubMarketValueEur: club.marketValueEur,
+    transferBudgetEur: club.transferBudgetEur,
+    wageBudgetBrlMonthly: club.wageBudgetBrlMonthly,
+    wageSpendBrlMonthly: clubWageSpend(club),
+  });
+}
+function domesticOfferEconomy(club: LeagueClub, competitionId: string, market: MarketState, excludeOfferId?: string) {
+  const economy = clubEconomy(club, competitionId);
+  const commitments = (market.offers ?? []).filter(
+    (offer) => offer.id !== excludeOfferId && offer.buyerClubId === club.id && (offer.status === "Pendente" || offer.status === "Aceita"),
+  );
+  return {
+    ...economy,
+    availableTransferBudgetEur: Math.max(0, economy.availableTransferBudgetEur - commitments.reduce((sum, offer) => sum + offer.feeEur, 0)),
+    wageHeadroomBrlMonthly: Math.max(0, economy.wageHeadroomBrlMonthly - commitments.reduce((sum, offer) => sum + offer.salaryBrlMonthly, 0)),
+  };
+}
+function domesticWindowKey(year: number, round: number) {
+  return round >= 1 && round <= 6 ? `${year}:rounds-1-6` : round >= 19 && round <= 26 ? `${year}:rounds-19-26` : undefined;
+}
+function playerProfile(player: LeaguePlayer, seller: LeagueClub, competitionId: string) {
+  return {
+    overall: player.overall,
+    marketValueEur: estimatedPlayerValue(player),
+    competitionId,
+    country: professionalCompetitionById(competitionId as Parameters<typeof professionalCompetitionById>[0]).country,
+    clubReputation: seller.reputation,
+    clubMarketValueEur: seller.marketValueEur,
+    squadRole: player.squadRole,
+    transferListed: player.transferListed,
+    wantsToLeave: player.wantsToLeave,
+    age: player.age,
+  };
 }
 export function recommendedOffer(player: LeaguePlayer) {
   const base = estimatedPlayerValue(player);
@@ -323,8 +371,13 @@ export function makeOfferForPlayer(
   const base = recommendedOffer(found.player);
   const fee = type === "Compra" ? base : Math.max(100_000, Math.round((base * 0.06) / 50_000) * 50_000);
   const salary = Math.round((found.player.contract.salaryBrlMonthly * (type === "Compra" ? 1.14 : 1.05)) / 5_000) * 5_000;
-  if (fee > buyer.transferBudgetEur) return { state, message: `O orçamento não comporta ${formatEur(fee)}.` };
-  if (clubWageSpend(buyer) + salary > buyer.wageBudgetBrlMonthly) {
+  const competitionId = league.competitionId ?? "BRA1";
+  const buyerEconomy = domesticOfferEconomy(buyer, competitionId, market);
+  if (!playerApproachIsPlausible(buyerEconomy, playerProfile(found.player, found.club, competitionId))) {
+    return { state, message: "O projeto esportivo do clube está abaixo do patamar esperado pelo jogador." };
+  }
+  if (fee > buyerEconomy.availableTransferBudgetEur) return { state, message: `O orçamento não comporta ${formatEur(fee)}.` };
+  if (salary > buyerEconomy.wageHeadroomBrlMonthly) {
     return { state, message: `A contratação estouraria o teto salarial. Pedida prevista: ${formatBrl(salary)}/mês.` };
   }
   const offer: TransferOffer = {
@@ -339,6 +392,9 @@ export function makeOfferForPlayer(
     expiresRound: state.currentRound + 1,
     status: "Pendente",
     message: "Proposta formal enviada.",
+    buyerBudgetBeforeEur: buyerEconomy.availableTransferBudgetEur,
+    buyerWageHeadroomBeforeBrlMonthly: buyerEconomy.wageHeadroomBrlMonthly,
+    windowKey: domesticWindowKey(state.year, state.currentRound),
   };
   const ratio = fee / estimatedPlayerValue(found.player);
   const rng = new SeededRng(`${state.baseSeed}:${state.year}:${offer.id}:${found.club.id}`);
@@ -370,7 +426,12 @@ function completeOffer(
   if (index < 0) return { ok: false, message: "O jogador não está mais disponível.", lineupIds: state.lineupIds, benchIds: state.benchIds };
   const player = seller.players[index];
   if (!canMoveInsideSerieA(player)) return { ok: false, message: `${player.name} superou o limite de jogos permitido.`, lineupIds: state.lineupIds, benchIds: state.benchIds };
-  if (offer.feeEur > buyer.transferBudgetEur) return { ok: false, message: "A diretoria perdeu margem orçamentária antes do registro.", lineupIds: state.lineupIds, benchIds: state.benchIds };
+  const buyerEconomy = domesticOfferEconomy(buyer, league.competitionId ?? "BRA1", market, offer.id);
+  if (offer.feeEur > buyerEconomy.availableTransferBudgetEur) return { ok: false, message: "A diretoria perdeu margem orçamentária antes do registro.", lineupIds: state.lineupIds, benchIds: state.benchIds };
+  if (offer.salaryBrlMonthly > buyerEconomy.wageHeadroomBrlMonthly) return { ok: false, message: "O teto salarial não comporta o contrato antes do registro.", lineupIds: state.lineupIds, benchIds: state.benchIds };
+  if (!playerApproachIsPlausible(buyerEconomy, playerProfile(player, seller, league.competitionId ?? "BRA1"))) {
+    return { ok: false, message: "O projeto esportivo do clube está abaixo do patamar esperado pelo jogador.", lineupIds: state.lineupIds, benchIds: state.benchIds };
+  }
   if (!skipPersonal && !offer.personalTermsAgreed) {
     const rng = new SeededRng(`${state.baseSeed}:${state.year}:personal:${offer.id}`);
     const prestige = (buyer.reputation - seller.reputation) * 1.5;
@@ -419,6 +480,10 @@ function completeOffer(
     feeEur: offer.feeEur,
     round: state.currentRound,
     year: state.year,
+    salaryBrlMonthly: offer.salaryBrlMonthly,
+    buyerBudgetBeforeEur: buyerEconomy.availableTransferBudgetEur,
+    buyerWageHeadroomBeforeBrlMonthly: buyerEconomy.wageHeadroomBrlMonthly,
+    windowKey: offer.windowKey,
   });
   return {
     ok: true,
@@ -605,12 +670,16 @@ function closeSaga(
 }
 function chooseRivals(ctx: MarketContext, item: TransferNegotiation, player: LeaguePlayer, seller: LeagueClub, rng: SeededRng) {
   const value = estimatedPlayerValue(player);
+  const competitionId = ctx.league.competitionId ?? "BRA1";
+  const target = playerProfile(player, seller, competitionId);
   const candidates = ctx.league.clubs
     .filter(
       (club) =>
         club.id !== item.buyerClubId &&
         club.id !== seller.id &&
-        club.transferBudgetEur >= value * 0.75 &&
+        playerApproachIsPlausible(clubEconomy(club, competitionId), target) &&
+        clubEconomy(club, competitionId).availableTransferBudgetEur >= value * 0.75 &&
+        clubEconomy(club, competitionId).wageHeadroomBrlMonthly >= player.contract.salaryBrlMonthly * 1.05 &&
         club.players.filter((candidate) => candidate.position === player.position).length <= 5,
     )
     .sort((a, b) => b.reputation - a.reputation);
@@ -721,15 +790,17 @@ function processOutgoingSaga(ctx: MarketContext, item: TransferNegotiation, play
   if (item.stage === "Análise da diretoria") {
     const fee = item.estimatedFeeEur;
     const salary = Math.round((player.contract.salaryBrlMonthly * (item.type === "Compra" ? 1.14 : 1.05)) / 5_000) * 5_000;
-    const wageHeadroom = Math.max(0, buyer.wageBudgetBrlMonthly - clubWageSpend(buyer));
+    const buyerEconomy = domesticOfferEconomy(buyer, ctx.league.competitionId ?? "BRA1", ctx.market);
+    const wageHeadroom = buyerEconomy.wageHeadroomBrlMonthly;
     const sectorPlayers = buyer.players.filter((candidate) => candidate.position === player.position);
     const sectorAverage = sectorPlayers.length
       ? sectorPlayers.reduce((sum, candidate) => sum + candidate.overall, 0) / sectorPlayers.length
       : 65;
     const gap = player.overall - sectorAverage;
-    const budgetRatio = fee / Math.max(1, buyer.transferBudgetEur);
+    const budgetRatio = fee / Math.max(1, buyerEconomy.availableTransferBudgetEur);
     const wageRatio = salary / Math.max(1, wageHeadroom);
-    const viable = budgetRatio <= 1.18 && wageRatio <= 1.25 && gap >= -4;
+    const interested = playerApproachIsPlausible(buyerEconomy, playerProfile(player, seller, ctx.league.competitionId ?? "BRA1"));
+    const viable = budgetRatio <= 1 && wageRatio <= 1 && gap >= -4 && interested;
     const chance = Math.max(
       8,
       Math.min(
@@ -804,14 +875,16 @@ function processOutgoingSaga(ctx: MarketContext, item: TransferNegotiation, play
     const premium = item.rivalClubIds.length * 0.055 + (item.leaked ? 0.045 : 0) + (depth <= 2 ? 0.08 : 0);
     const fee = Math.round((base * (1 + premium + (item.negotiationRounds ?? 0) * 0.055)) / 50_000) * 50_000;
     item.agreedFeeEur = fee;
-    if (fee > buyer.transferBudgetEur) {
+    const buyerEconomy = domesticOfferEconomy(buyer, ctx.league.competitionId ?? "BRA1", ctx.market);
+    const agreedSalary = item.salaryBrlMonthly ?? Math.round((player.contract.salaryBrlMonthly * 1.12) / 5_000) * 5_000;
+    if (fee > buyerEconomy.availableTransferBudgetEur || agreedSalary > buyerEconomy.wageHeadroomBrlMonthly) {
       closeSaga(ctx, item, "Negociação interrompida", `${seller.name} elevou a pedida para ${formatEur(fee)} e a diretoria não encontrou margem.`);
       return;
     }
     const motivation = player.transferListed ? 18 : player.wantsToLeave ? 14 : 0;
     const acceptChance = Math.max(18, Math.min(92, 64 + motivation + (depth >= 4 ? 8 : depth <= 2 ? -18 : 0)));
     if (rng.integer(1, 100) > acceptChance) {
-      if ((item.negotiationRounds ?? 0) < 1 && fee * 1.08 <= buyer.transferBudgetEur) {
+      if ((item.negotiationRounds ?? 0) < 1 && fee * 1.08 <= buyerEconomy.availableTransferBudgetEur) {
         item.negotiationRounds = 1;
         item.nextActionDate = addDays(ctx.state.currentDate, rng.integer(1, 3));
         log(
@@ -833,11 +906,14 @@ function processOutgoingSaga(ctx: MarketContext, item: TransferNegotiation, play
       sellerClubId: seller.id,
       playerId: player.id,
       feeEur: fee,
-      salaryBrlMonthly: item.salaryBrlMonthly ?? Math.round((player.contract.salaryBrlMonthly * 1.12) / 5_000) * 5_000,
+      salaryBrlMonthly: agreedSalary,
       createdRound: ctx.state.currentRound,
       expiresRound: ctx.state.currentRound + 2,
       status: "Aceita",
       message: `${seller.name} aceitou a proposta conduzida pela diretoria.`,
+      buyerBudgetBeforeEur: buyerEconomy.availableTransferBudgetEur,
+      buyerWageHeadroomBeforeBrlMonthly: buyerEconomy.wageHeadroomBrlMonthly,
+      windowKey: domesticWindowKey(ctx.state.year, ctx.state.currentRound),
     };
     ctx.market.offers.unshift(offer);
     item.offerId = offer.id;
@@ -900,6 +976,9 @@ function processOutgoingSaga(ctx: MarketContext, item: TransferNegotiation, play
           status: "Aceita",
           message: "Concorrente venceu a disputa.",
           personalTermsAgreed: true,
+          buyerBudgetBeforeEur: clubEconomy(bestRival, ctx.league.competitionId ?? "BRA1").availableTransferBudgetEur,
+          buyerWageHeadroomBeforeBrlMonthly: clubEconomy(bestRival, ctx.league.competitionId ?? "BRA1").wageHeadroomBrlMonthly,
+          windowKey: domesticWindowKey(ctx.state.year, ctx.state.currentRound),
         };
         const rivalResult = completeOffer(ctx.state, ctx.league, ctx.market, rivalOffer, true);
         if (rivalResult.ok) {
@@ -1140,6 +1219,9 @@ function ensureIncomingSaga(ctx: MarketContext, offer: TransferOffer) {
 
 function generateIncomingOffer(ctx: MarketContext, rng: SeededRng) {
   const user = ctx.league.clubs.find((club) => club.id === ctx.state.selectedClubId)!;
+  const windowKey = domesticWindowKey(ctx.state.year, ctx.state.currentRound);
+  const windowOffers = ctx.market.offers.filter((offer) => offer.sellerClubId === user.id && offer.windowKey === windowKey).length;
+  if (windowOffers >= 2) return;
   const activePlayers = new Set(negotiations(ctx.market).filter(isActive).map((item) => item.playerId));
   const candidates = user.players.filter(
     (player) =>
@@ -1156,28 +1238,50 @@ function generateIncomingOffer(ctx: MarketContext, rng: SeededRng) {
       estimatedPlayerValue(a),
   );
   const player = ranked[rng.integer(0, Math.min(5, ranked.length - 1))];
-  const buyers = ctx.league.clubs.filter(
-    (club) =>
-      club.id !== user.id &&
-      club.transferBudgetEur > estimatedPlayerValue(player) * 0.7 &&
-      club.players.filter((candidate) => candidate.position === player.position).length < 5,
-  );
+  const competitionId = ctx.league.competitionId ?? "BRA1";
+  const target = playerProfile(player, user, competitionId);
+  const buyers = ctx.league.clubs.filter((club) => {
+    if (club.id === user.id || club.players.filter((candidate) => candidate.position === player.position).length >= 5) return false;
+    if (ctx.market.offers.some((offer) => offer.sellerClubId === user.id && offer.buyerClubId === club.id && offer.playerId === player.id && offer.windowKey === windowKey)) return false;
+    const economy = domesticOfferEconomy(club, competitionId, ctx.market);
+    const multiplier = player.transferListed || player.wantsToLeave ? 0.9 : 1.02;
+    const terms = affordableTransferTerms({
+      buyer: economy,
+      playerValueEur: estimatedPlayerValue(player),
+      currentSalaryBrlMonthly: player.contract.salaryBrlMonthly,
+      feeMultiplier: multiplier,
+      salaryMultiplier: 1.1,
+    });
+    return playerApproachIsPlausible(economy, target) && Boolean(terms);
+  });
   if (!buyers.length) return;
   const buyer = rng.pick(buyers);
-  const multiplier = player.transferListed || player.wantsToLeave ? rng.integer(90, 108) : rng.integer(96, 122);
-  const fee = Math.round((estimatedPlayerValue(player) * multiplier) / 100 / 100_000) * 100_000;
+  const type: TransferOfferType = rng.integer(1, 100) <= 12 ? "Empréstimo" : "Compra";
+  const multiplier = player.transferListed || player.wantsToLeave ? rng.integer(90, 102) / 100 : rng.integer(96, 108) / 100;
+  const economy = domesticOfferEconomy(buyer, competitionId, ctx.market);
+  const terms = affordableTransferTerms({
+    buyer: economy,
+    playerValueEur: estimatedPlayerValue(player),
+    currentSalaryBrlMonthly: player.contract.salaryBrlMonthly,
+    feeMultiplier: type === "Compra" ? multiplier : Math.min(0.08, multiplier * 0.06),
+    salaryMultiplier: 1.1,
+  });
+  if (!terms) return;
   const offer: TransferOffer = {
     id: nextId(ctx.market, "offer"),
-    type: rng.integer(1, 100) <= 12 ? "Empréstimo" : "Compra",
+    type,
     buyerClubId: buyer.id,
     sellerClubId: user.id,
     playerId: player.id,
-    feeEur: fee,
-    salaryBrlMonthly: Math.round((player.contract.salaryBrlMonthly * 1.12) / 5_000) * 5_000,
+    feeEur: terms.feeEur,
+    salaryBrlMonthly: terms.salaryBrlMonthly,
     createdRound: ctx.state.currentRound,
     expiresRound: ctx.state.currentRound + 2,
     status: "Pendente",
     message: `${buyer.name} enviou uma proposta por ${player.name}.`,
+    buyerBudgetBeforeEur: economy.availableTransferBudgetEur,
+    buyerWageHeadroomBeforeBrlMonthly: economy.wageHeadroomBrlMonthly,
+    windowKey: domesticWindowKey(ctx.state.year, ctx.state.currentRound),
   };
   ctx.market.offers.unshift(offer);
   ensureIncomingSaga(ctx, offer);
@@ -1189,8 +1293,13 @@ function processSimpleAiTransfers(state: SeasonState, league: LeagueWorld, marke
   const buyers = league.clubs.filter((club) => club.id !== userId);
   let deals = 0;
   const maxDeals = Math.max(1, Math.min(3, Math.ceil(league.clubs.length / 8)));
+  const windowKey = domesticWindowKey(state.year, state.currentRound);
+  const windowDealCount = market.history.filter((record) => record.windowKey === windowKey).length;
+  const windowDealLimit = 8;
   for (const buyer of buyers) {
-    if (deals >= maxDeals || rng.integer(1, 100) > 28) continue;
+    if (deals >= maxDeals || windowDealCount + deals >= windowDealLimit || rng.integer(1, 100) > 28) continue;
+    const competitionId = league.competitionId ?? "BRA1";
+    const economy = domesticOfferEconomy(buyer, competitionId, market);
     const candidates = league.clubs
       .filter((seller) => seller.id !== buyer.id && seller.id !== userId)
       .flatMap((seller) =>
@@ -1199,7 +1308,14 @@ function processSimpleAiTransfers(state: SeasonState, league: LeagueWorld, marke
             (player) =>
               !locked.has(player.id) &&
               player.injuryDays <= 18 &&
-              buyer.transferBudgetEur >= estimatedPlayerValue(player) * 0.9 &&
+              playerApproachIsPlausible(economy, playerProfile(player, seller, competitionId)) &&
+              Boolean(affordableTransferTerms({
+                buyer: economy,
+                playerValueEur: estimatedPlayerValue(player),
+                currentSalaryBrlMonthly: player.contract.salaryBrlMonthly,
+                feeMultiplier: 1.02,
+                salaryMultiplier: 1.1,
+              })) &&
               seller.players.filter((candidate) => candidate.position === player.position).length >= 3,
           )
           .map((player) => ({ seller, player })),
@@ -1207,17 +1323,23 @@ function processSimpleAiTransfers(state: SeasonState, league: LeagueWorld, marke
       .sort((a, b) => b.player.overall - a.player.overall);
     if (!candidates.length) continue;
     const target = candidates[rng.integer(0, Math.min(8, candidates.length - 1))];
-    const fee = Math.round((estimatedPlayerValue(target.player) * rng.integer(92, 115)) / 100 / 100_000) * 100_000;
-    if (fee > buyer.transferBudgetEur) continue;
+    const terms = affordableTransferTerms({
+      buyer: economy,
+      playerValueEur: estimatedPlayerValue(target.player),
+      currentSalaryBrlMonthly: target.player.contract.salaryBrlMonthly,
+      feeMultiplier: rng.integer(92, 108) / 100,
+      salaryMultiplier: 1.1,
+    });
+    if (!terms) continue;
     const index = target.seller.players.findIndex((player) => player.id === target.player.id);
     if (index < 0) continue;
     const player = target.seller.players.splice(index, 1)[0];
     buyer.players.push(player);
-    buyer.transferBudgetEur -= fee;
-    target.seller.transferBudgetEur += fee;
+      buyer.transferBudgetEur -= terms.feeEur;
+      target.seller.transferBudgetEur += terms.feeEur;
     player.contract = {
       ...player.contract,
-      salaryBrlMonthly: Math.round((player.contract.salaryBrlMonthly * 1.1) / 5_000) * 5_000,
+      salaryBrlMonthly: terms.salaryBrlMonthly,
       startYear: state.year,
       endYear: state.year + 3,
     };
@@ -1232,10 +1354,14 @@ function processSimpleAiTransfers(state: SeasonState, league: LeagueWorld, marke
       fromClubId: target.seller.id,
       toClubId: buyer.id,
       type: "Compra",
-      feeEur: fee,
+      feeEur: terms.feeEur,
+      salaryBrlMonthly: terms.salaryBrlMonthly,
       round: state.currentRound,
       year: state.year,
       reason: "Movimento de mercado da IA por necessidade de elenco.",
+      buyerBudgetBeforeEur: economy.availableTransferBudgetEur,
+      buyerWageHeadroomBeforeBrlMonthly: economy.wageHeadroomBrlMonthly,
+      windowKey: domesticWindowKey(state.year, state.currentRound),
     });
     deals += 1;
   }

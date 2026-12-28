@@ -167,7 +167,7 @@ describe("Continue: ofertas e preparação do jogo", () => {
 
   it("aceitar e recusar proposta internacional fecha oferta, caixa e negociação", () => {
     const season = structuredClone(baseSeason);
-    season.currentDate = "2026-11-15";
+    season.currentDate = "2026-08-15";
     const club = season.league.clubs.find((item) => item.id === season.selectedClubId)!;
     const player = club.players[0], secondPlayer = club.players[1];
     const incomingOffer = (id: string, target: typeof player) => ({

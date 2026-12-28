@@ -107,3 +107,13 @@
   .narrationList{max-height:155px}
 }
 @media(max-width:390px){.pitch{height:250px!important}}
+.goalCelebration{position:fixed;z-index:140;top:max(12px,env(safe-area-inset-top));right:14px;width:min(390px,calc(100vw - 28px));min-height:60px;display:grid;grid-template-columns:44px minmax(0,1fr) 62px;align-items:center;gap:10px;padding:8px 10px;border:1px solid rgba(113,207,147,.66);border-radius:12px;background:linear-gradient(135deg,rgba(16,39,26,.96),rgba(9,18,14,.96));box-shadow:0 12px 36px #0009;backdrop-filter:blur(10px);animation:goalToastIn .24s ease-out both}
+.goalCelebration>div{min-width:0;display:grid;gap:2px}
+.goalCelebration>div>span{color:#71e99e;font-size:7px;font-weight:950;letter-spacing:.12em}
+.goalCelebration>div>b{overflow:hidden;color:#f1f8f3;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.goalCelebration>div>small{overflow:hidden;color:#a9bdb1;font-size:7px;text-overflow:ellipsis;white-space:nowrap}
+.goalCelebration>button{width:62px;height:30px;border:1px solid #3d604a;border-radius:7px;background:#173d2a;color:#91e5ac;font-size:7px;font-weight:950;letter-spacing:.04em;cursor:pointer}
+.goalBall{width:42px;height:42px;display:grid;place-items:center;border:1px solid #326448;border-radius:50%;background:#183d2a;font-size:20px}
+@keyframes goalToastIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:470px){.goalCelebration{top:max(8px,env(safe-area-inset-top));right:8px;width:calc(100vw - 16px);gap:7px;padding:7px}.goalCelebration>div>small{font-size:6px}.goalCelebration>div>b{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.goalCelebration{animation:none}}

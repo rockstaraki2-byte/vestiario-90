@@ -35,6 +35,7 @@ import { scoreAtMinute, type MatchdayParallelMatch } from "./matchday-context";
 import { cloneTactic, loadTacticalPlans, scenarioForMatch, suggestedTacticalPlan, type SavedTacticPlan } from "./tactical-library";
 import PlayerPhoto from "./player-photo";
 import TeamBadge from "./team-badge";
+import LiveMatchPitch from "./live-match-pitch";
 
 const SPEED_MS:Record<MatchSpeed,number>={slow:1650,normal:1050,fast:420,very_fast:150};
 const SPEED_LABEL:Record<MatchSpeed,string>={slow:"LENTO",normal:"NORMAL",fast:"RÁPIDO",very_fast:"MUITO RÁPIDO"};
@@ -72,9 +73,6 @@ export default function LiveMatchView({session,home,away,defaultSpeed,assistantT
   const momentum=(userSide==="home"?1:-1)*(session.momentumHome??0);
   const latestEvent=session.events[session.events.length-1];
   const ballSide=latestEvent?.team==="home"||latestEvent?.team==="away"?latestEvent.team:(session.possessionHome+(session.momentumHome??0)*.08>=50?"home":"away");
-  const ballZone=latestEvent?.zone;
-  const ballX=ballZone==="left"?23:ballZone==="right"?77:ballZone==="center"?50:50+Math.sin(session.currentMinute*.72)*17;
-  const ballY=ballSide==="home"?(latestEvent?.type==="goal"||latestEvent?.type==="chance"?18:34):(latestEvent?.type==="goal"||latestEvent?.type==="chance"?82:66);
   const eventKinds=["goal","card","red_card","injury"];
   const homeEvents=session.events.filter(event=>event.team==="home"&&eventKinds.includes(event.type)).slice(-6).reverse();
   const awayEvents=session.events.filter(event=>event.team==="away"&&eventKinds.includes(event.type)).slice(-6).reverse();
@@ -83,7 +81,7 @@ export default function LiveMatchView({session,home,away,defaultSpeed,assistantT
   const otherGoal=parallelMatches.flatMap(match=>match.result.events.filter(event=>event.type==="goal"&&event.minute===session.currentMinute).map(event=>({match,event}))).at(0);
   const goalScorer=goalMoment?.playerId?byId.get(goalMoment.playerId):undefined,goalClub=goalMoment?.team==="away"?away:home,goalCompetition=liveCompetitionLabel(session.seed),goalCompetitionTotal=goalScorer?playerCompetitionGoalsAtMoment(goalScorer,session.events,session.seed):0;
 
-  useEffect(()=>{if(!goalKey||goalKey===seenGoal.current||!latestGoal)return;seenGoal.current=goalKey;const show=window.setTimeout(()=>{setGoalFlash(true);setGoalMoment(latestGoal)},0),hide=window.setTimeout(()=>{setGoalFlash(false);setGoalMoment(null)},3400);return()=>{window.clearTimeout(show);window.clearTimeout(hide)}},[goalKey,latestGoal]);
+  useEffect(()=>{if(!goalKey||goalKey===seenGoal.current||!latestGoal)return;seenGoal.current=goalKey;const show=window.setTimeout(()=>{setGoalFlash(true);setGoalMoment(latestGoal)},0),hide=window.setTimeout(()=>{setGoalFlash(false);setGoalMoment(null)},5200);return()=>{window.clearTimeout(show);window.clearTimeout(hide)}},[goalKey,latestGoal]);
   useEffect(()=>{const timer=window.setTimeout(()=>setGamePlans(loadTacticalPlans(userClub.id)),0);return()=>window.clearTimeout(timer)},[userClub.id]);
 
   useEffect(()=>{
@@ -136,7 +134,7 @@ export default function LiveMatchView({session,home,away,defaultSpeed,assistantT
   const finish=()=>{if(finishing)return;setFinishing(true);onFinish(session)};
 
   return <div className={liveStyles.layout}>
-    {goalMoment&&<div role="status" aria-live="assertive" style={{position:"fixed",inset:0,zIndex:140,display:"grid",placeItems:"center",background:"rgba(4,10,8,.68)",backdropFilter:"blur(4px)",padding:18}}><div style={{width:"min(390px,92vw)",border:"1px solid #3d7656",borderRadius:18,background:"linear-gradient(145deg,#10251a,#0b1511)",boxShadow:"0 24px 80px #000b",padding:"22px 18px",display:"grid",justifyItems:"center",gap:9,textAlign:"center"}}><span style={{fontSize:10,fontWeight:950,letterSpacing:".16em",color:"#56db91"}}>GOOOOL • {goalMoment.minute}′</span><div style={{position:"relative"}}>{goalScorer?<PlayerPhoto player={goalScorer} size={96} eager/>:<div style={{width:96,height:96,borderRadius:"50%",display:"grid",placeItems:"center",background:"#173d2a",fontSize:32}}>⚽</div>}<div style={{position:"absolute",right:-8,bottom:-5,background:"#0b1511",border:"1px solid #315843",borderRadius:"50%",padding:5}}><TeamBadge name={goalClub.name} src={goalClub.imageUrl} size={28}/></div></div><h2 style={{margin:0,fontSize:28,color:"#f0f7f3"}}>{goalScorer?.name??"Gol"}</h2><strong style={{fontSize:14,color:"#63df9d"}}>{goalCompetitionTotal}º gol em {goalCompetition}</strong><small style={{fontSize:11,color:"#91a59b"}}>{goalClub.shortName} • {home.shortName} {session.homeGoals} × {session.awayGoals} {away.shortName}</small><button onClick={()=>setGoalMoment(null)} style={{marginTop:4,border:"1px solid #35654b",borderRadius:9,background:"#173d2a",color:"#7aeba9",padding:"9px 15px",fontSize:9,fontWeight:900,cursor:"pointer"}}>CONTINUAR</button></div></div>}
+    {goalMoment&&<div className={liveStyles.goalCelebration} role="status" aria-live="assertive">{goalScorer?<PlayerPhoto player={goalScorer} size={44} eager/>:<span className={liveStyles.goalBall}>⚽</span>}<div><span>GOOOOL • {goalMoment.minute}′</span><b>{goalScorer?.name??"Gol"}</b><small>{goalClub.shortName} • {home.shortName} {session.homeGoals} × {session.awayGoals} {away.shortName} • {goalCompetitionTotal}º gol em {goalCompetition}</small></div><button onClick={()=>{setGoalFlash(false);setGoalMoment(null)}} aria-label="Continuar partida">CONTINUAR</button></div>}
     {session.phase==="pre_match"&&<MatchdayBrief home={home} away={away} parallelMatches={parallelMatches} news={news} social={social}/>} 
     {otherGoal&&session.phase!=="pre_match"&&session.phase!=="fulltime"&&<div className={liveStyles.otherGoalToast}><Radio/><div><b>GOL EM OUTRO JOGO</b><span>{otherGoal.match.homeShort} {scoreAtMinute(otherGoal.match.result,session.currentMinute).home} × {scoreAtMinute(otherGoal.match.result,session.currentMinute).away} {otherGoal.match.awayShort}</span></div></div>}
 
@@ -154,12 +152,7 @@ export default function LiveMatchView({session,home,away,defaultSpeed,assistantT
     <div className={liveStyles.matchPrimary}>
     <section className={liveStyles.pitchPanel} aria-label="Campo 2D da partida">
       <header className={liveStyles.pitchHeader}><div><span>CAMPO 2D</span><b>{session.phase==="pre_match"?"Escalações confirmadas":`${ballSide==="home"?home.shortName:away.shortName} com a posse`}</b></div><small>{session.phase==="pre_match"?"Formações e numeração":latestEvent?.zone?`Bola pelo ${latestEvent.zone==="left"?"lado esquerdo":latestEvent.zone==="right"?"lado direito":"corredor central"}`:"A bola circula no meio-campo"}</small></header>
-      <div className={liveStyles.pitch}>
-        <div className={liveStyles.pitchStripe}/><div className={liveStyles.pitchHalfway}/><div className={liveStyles.pitchCenterCircle}/><div className={`${liveStyles.pitchBox} ${liveStyles.pitchHomeBox}`}/><div className={`${liveStyles.pitchBox} ${liveStyles.pitchAwayBox}`}/><div className={`${liveStyles.pitchGoal} ${liveStyles.pitchHomeGoal}`}/><div className={`${liveStyles.pitchGoal} ${liveStyles.pitchAwayGoal}`}/>
-        {homePitchPlayers.map(({player,point,shirtNumber})=><span key={`home-${player.id}`} className={`${liveStyles.pitchPlayer} ${liveStyles.pitchHomePlayer}`} style={{left:`${point.x}%`,top:`${point.y}%`}} title={`${player.name} • ${player.position}`} aria-label={`${player.name}, ${player.position}, camisa ${shirtNumber}`}><b>{shirtNumber}</b></span>)}
-        {awayPitchPlayers.map(({player,point,shirtNumber})=><span key={`away-${player.id}`} className={`${liveStyles.pitchPlayer} ${liveStyles.pitchAwayPlayer}`} style={{left:`${point.x}%`,top:`${100-point.y}%`}} title={`${player.name} • ${player.position}`} aria-label={`${player.name}, ${player.position}, camisa ${shirtNumber}`}><b>{shirtNumber}</b></span>)}
-        <i className={liveStyles.pitchBall} style={{left:`${ballX}%`,top:`${ballY}%`}} aria-label="Bola"/>
-      </div>
+      <div className={liveStyles.pitch}><LiveMatchPitch session={session} home={home} away={away} homePlayers={homePitchPlayers} awayPlayers={awayPitchPlayers} running={running} speedMs={SPEED_MS[speed]} celebration={goalMoment}/></div>
       <div className={liveStyles.pitchLegend}><span><i className={liveStyles.homeLegendDot}/>{home.shortName}</span><span><i className={liveStyles.awayLegendDot}/>{away.shortName}</span><small>O campo acompanha o minuto e os eventos da narração.</small></div>
     </section>
 
