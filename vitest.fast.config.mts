@@ -11,6 +11,7 @@ export default defineConfig({
       "scripts/roster-sync-utils.test.ts",
       "src/app/global-game-settings.test.ts",
       "src/app/live-match-view.test.tsx",
+      "src/app/team-badge.test.tsx",
       "src/app/news-editorial.test.ts",
       "src/app/competition-view-model.test.ts",
       "src/game-engine/calendar-world-sync.test.ts",

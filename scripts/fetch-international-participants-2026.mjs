@@ -1,4 +1,4 @@
-import{writeFile,mkdir}from"node:fs/promises";
+import{assertRosterCoverage,writeSnapshotAtomically}from"./roster-sync-utils.mjs";
 const BASE="https://tmapi-alpha.transfermarkt.technology",headers={Accept:"application/json","User-Agent":"Mozilla/5.0 (Vestiario90 international sync)"};
 const SPECS=[
   {id:"LIB",codes:["CLI"],name:"CONMEBOL Libertadores",expected:32},
@@ -21,14 +21,17 @@ function player(p){const age=p?.lifeDates?.age;if(typeof age!=="number")return n
 const participantsOut=[],rostersOut=[],errors=[],signatures=new Map();
 for(const spec of SPECS){try{let found=null;for(const code of spec.codes){try{found=await participants(code);if(found?.ids?.length)break}catch{}}if(!found?.ids?.length)throw new Error(`${spec.id}: no valid participant source`);const clubIds=found.ids;const signature=[...clubIds].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).join(",");const duplicate=signatures.get(signature);if(duplicate)throw new Error(`${spec.id}: participant set duplicates ${duplicate}`);signatures.set(signature,spec.id);if(clubIds.length!==spec.expected)throw new Error(`${spec.id}: unexpected participant count ${clubIds.length}/${spec.expected}`);if(new Set(clubIds).size!==clubIds.length)throw new Error(`${spec.id}: duplicate participant ids`);
 const clubs=await getClubs(clubIds),clubById=new Map(clubs.map(c=>[String(c.id),c])),allPlayerIds=new Set,squadByClub=new Map;
-for(const clubId of clubIds){try{const ids=await getSquadIds(clubId);squadByClub.set(clubId,ids);ids.forEach(id=>allPlayerIds.add(id))}catch(e){console.warn("squad skip",spec.id,clubId,String(e));squadByClub.set(clubId,[])}}
+if(clubs.length!==spec.expected||clubById.size!==spec.expected)throw new Error(`${spec.id}: club profiles resolved ${clubById.size}/${spec.expected}`);
+for(const clubId of clubIds){const ids=await getSquadIds(clubId);if(ids.length<18)throw new Error(`${spec.id}: squad ${clubId} returned ${ids.length}/18 players`);squadByClub.set(String(clubId),ids);ids.forEach(id=>allPlayerIds.add(id))}
 const profiles=new Map((await getPlayers([...allPlayerIds])).map(p=>[String(p.id),p]));
 const rosters=clubIds.map(clubId=>{const c=clubById.get(clubId),players=(squadByClub.get(clubId)??[]).map(id=>profiles.get(id)).filter(Boolean).map(player).filter(Boolean);return{sourceId:0,transfermarktId:Number(clubId),name:String(c?.name??`Club ${clubId}`),shortName:String(c?.name??clubId).slice(0,14).toUpperCase(),imageUrl:`https://tmssl.akamaized.net/images/wappen/head/${clubId}.png`,marketValueEur:players.reduce((s,p)=>s+(p.marketValueEur??0),0),players}});
+const partial=rosters.find(club=>{const requested=squadByClub.get(String(club.transfermarktId))??[];return club.players.length<18||club.players.length!==requested.length});
+if(partial)throw new Error(`${spec.id}: player profile coverage partial for ${partial.name} (${partial.players.length}/${(squadByClub.get(String(partial.transfermarktId))??[]).length})`);
+assertRosterCoverage(rosters,{expectedClubs:spec.expected,minPlayersPerClub:18});
 participantsOut.push({id:spec.id,name:spec.name,clubIds});rostersOut.push({competitionId:spec.id,clubs:rosters});console.log("OK",spec.id,clubIds.length,rosters.reduce((n,c)=>n+c.players.length,0),found.source)}catch(e){errors.push({id:spec.id,error:String(e)});console.error("SKIP",spec.id,String(e))}}
 if(!participantsOut.length)throw new Error("No international competition imported");
 if(errors.length)throw new Error(`International sync aborted: ${errors.map(e=>`${e.id}: ${e.error}`).join(" | ")}`);
-await mkdir("src/data/world-2026",{recursive:true});
-await writeFile("src/data/world-2026/international-participants.generated.ts",`export const INTERNATIONAL_2026_PARTICIPANTS=${JSON.stringify(participantsOut)} as const;\nexport const INTERNATIONAL_2026_SYNC_ERRORS=${JSON.stringify(errors)} as const;\n`);
-await writeFile("src/data/world-2026/international-rosters.generated.ts",`import type { EuropeClubRoster } from "../europe-2026/top-leagues";\nexport type InternationalRosterSnapshot={competitionId:string;clubs:EuropeClubRoster[]};\nexport const INTERNATIONAL_2026_ROSTERS:InternationalRosterSnapshot[]=${JSON.stringify(rostersOut)};\n`);
+await writeSnapshotAtomically("src/data/world-2026/international-participants.generated.ts",`export const INTERNATIONAL_2026_PARTICIPANTS=${JSON.stringify(participantsOut)} as const;\nexport const INTERNATIONAL_2026_SYNC_ERRORS=${JSON.stringify(errors)} as const;\n`);
+await writeSnapshotAtomically("src/data/world-2026/international-rosters.generated.ts",`import type { EuropeClubRoster } from "../europe-2026/top-leagues";\nexport type InternationalRosterSnapshot={competitionId:string;clubs:EuropeClubRoster[]};\nexport const INTERNATIONAL_2026_ROSTERS:InternationalRosterSnapshot[]=${JSON.stringify(rostersOut)};\n`);
 if(errors.length)console.warn("Partial international sync:",errors.map(e=>e.id).join(","));
 // manual rerun after Libertadores source correction: 2026-09-10

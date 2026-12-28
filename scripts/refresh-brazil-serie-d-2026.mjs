@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { writeSnapshotAtomically } from "./roster-sync-utils.mjs";
+import { assertRefreshCount, writeSnapshotAtomically } from "./roster-sync-utils.mjs";
 
 const FILE = "src/data/brazil-2026/serie-d.ts";
 const BASE = "https://tmapi-alpha.transfermarkt.technology";
@@ -152,9 +152,7 @@ const totalPlayers = clubs.reduce((sum, club) => sum + club.players.length, 0);
 if (clubs.length !== 96 || totalPlayers < 1800) {
   throw new Error(`Serie D coverage guard failed: ${clubs.length} clubs / ${totalPlayers} players`);
 }
-if (refreshedClubs === 0) {
-  throw new Error("Serie D source returned no usable club updates; previous snapshot and timestamp preserved");
-}
+assertRefreshCount(refreshedClubs, "Serie D sync");
 
 const snapshot = todaySaoPaulo();
 const output = [

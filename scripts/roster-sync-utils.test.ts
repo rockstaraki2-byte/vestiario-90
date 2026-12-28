@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { assertRosterCoverage, fetchJsonWithRetry, minimumSafeRosterSize, writeSnapshotAtomically } from "./roster-sync-utils.mjs";
+import { assertRefreshCount, assertRosterCoverage, assertVerifiedRosterRefresh, fetchJsonWithRetry, minimumSafeRosterSize, writeSnapshotAtomically } from "./roster-sync-utils.mjs";
 
 const temporaryDirectories: string[] = [];
 
@@ -52,5 +52,33 @@ describe("utilitários de sincronização de elencos", () => {
     expect(minimumSafeRosterSize(33)).toBe(25);
     expect(minimumSafeRosterSize(12)).toBe(18);
     expect(minimumSafeRosterSize(undefined)).toBe(18);
+  });
+
+  it("recusa avançar o snapshot quando só houve preservação de dados antigos", () => {
+    expect(() => assertRefreshCount(0, "estaduais (27 preservados)"))
+      .toThrow("no verified refresh completed; previous snapshot and timestamp must be preserved");
+    expect(assertRefreshCount(1, "estaduais")).toBe(1);
+  });
+
+  it("recusa uma competição se uma coleta de clube ou de perfis falhou", () => {
+    const clubs = [
+      { name: "Clube A", players: Array.from({ length: 22 }, (_, index) => ({ id: `a${index}` })) },
+      { name: "Clube B", players: Array.from({ length: 22 }, (_, index) => ({ id: `b${index}` })) },
+    ];
+    expect(() => assertVerifiedRosterRefresh(clubs, {
+      expectedClubs: 2,
+      minPlayersPerClub: 8,
+      errors: [{ clubId: "B", error: "profile batch timeout" }],
+      snapshotName: "estadual mock",
+    })).toThrow("1 club/profile fetch error(s); previous snapshot must be preserved");
+  });
+
+  it("recusa elencos vazios mesmo quando a média da competição seria suficiente", () => {
+    const clubs = [
+      { name: "Clube A", players: Array.from({ length: 30 }, (_, index) => ({ id: `a${index}` })) },
+      { name: "Clube B", players: [] },
+    ];
+    expect(() => assertVerifiedRosterRefresh(clubs, { expectedClubs: 2, minPlayersPerClub: 8 }))
+      .toThrow("roster coverage failed for Clube B: 0/8 players");
   });
 });

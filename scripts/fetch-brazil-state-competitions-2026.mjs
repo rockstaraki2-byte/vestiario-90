@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { assertRefreshCount, assertVerifiedRosterRefresh, writeSnapshotAtomically } from "./roster-sync-utils.mjs";
 
 const BASE = "https://tmapi-alpha.transfermarkt.technology";
 const STATE_FILE = "src/data/world-2026/state-competitions.generated.ts";
@@ -229,7 +230,7 @@ async function build(spec) {
   const [id, tmCode, name, state, tier] = spec;
   const { ids, source } = await competitionIds(tmCode);
   const resolvedClubs = await clubs(ids);
-  if (resolvedClubs.length < 6) throw new Error(`${tmCode}: only ${resolvedClubs.length}/${ids.length} resolved clubs`);
+  if (resolvedClubs.length !== ids.length) throw new Error(`${tmCode}: only ${resolvedClubs.length}/${ids.length} clubs resolved`);
 
   const squads = new Map();
   const allPlayers = new Set();
@@ -270,6 +271,12 @@ async function build(spec) {
     };
   });
   const players = rosters.reduce((count, club) => count + club.players.length, 0);
+  assertVerifiedRosterRefresh(rosters, {
+    expectedClubs: ids.length,
+    minPlayersPerClub: 10,
+    errors: clubErrors,
+    snapshotName: `${tmCode} state competition`,
+  });
   const partialClubs = rosters.filter((club) => club.players.length < 10).map((club) => club.name);
   return { id, tmCode, name, state, tier, season:2026, sourceMode:source, coverage:{ clubs:rosters.length, players, partialClubs, clubErrors }, clubs:rosters };
 }
@@ -285,7 +292,10 @@ function parsePrevious(source) {
 }
 
 let previous = [];
-try { previous = parsePrevious(await readFile(STATE_FILE, "utf8")); } catch {}
+try {
+  const previousSource = await readFile(STATE_FILE, "utf8");
+  previous = parsePrevious(previousSource);
+} catch {}
 const previousById = new Map(previous.map((competition) => [competition.id, competition]));
 const built = [];
 const errors = [];
@@ -311,7 +321,8 @@ for (const spec of SPECS) {
   }
 }
 
-if (!built.length) throw new Error("No Brazilian state championship imported or preserved");
+if (!built.length) throw new Error("No Brazilian state championship imported or preserved; previous snapshot untouched");
+assertRefreshCount(refreshed, `Brazil state sync (${preserved} preserved)`);
 built.sort((a, b) => SPECS.findIndex((spec) => spec[0] === a.id) - SPECS.findIndex((spec) => spec[0] === b.id));
 await mkdir("src/data/world-2026", { recursive:true });
 const snapshot = todaySaoPaulo();
@@ -323,5 +334,5 @@ const output = [
   `export const BRAZIL_STATE_2026_SYNC_ERRORS=${JSON.stringify(errors)} as const;`,
   "",
 ];
-await writeFile(STATE_FILE, output.join("\n"));
+await writeSnapshotAtomically(STATE_FILE, output.join("\n"));
 console.log("DONE", built.length, "available /", refreshed, "refreshed /", preserved, "preserved /", errors.length, "source errors");

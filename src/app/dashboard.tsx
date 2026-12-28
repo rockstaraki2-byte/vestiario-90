@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Bell, BriefcaseBusiness, CalendarDays, ChevronRight, CircleUserRound, Home, LayoutGrid, MessageSquareText, Play, RotateCcw, Settings, Trophy, Users, Zap } from "lucide-react";
 import styles from "./page.module.css";
@@ -23,6 +22,7 @@ import NationalTeamView from "./national-team-view";
 import NewsCenterView from "./news-center-view";
 import GameSettingsView from "./game-settings-view";
 import CompetitionCenterView from "./competition-center-view";
+import TeamBadge from "./team-badge";
 import { competitionProgressLabel } from "./competition-view-model";
 import { AdvanceDaysOverlay, PostMatchRoundView } from "./matchday-flow-ui";
 import { buildParallelRoundMatches } from "./matchday-context";
@@ -189,7 +189,7 @@ export default function Dashboard(){
 }
 
 function leagueClubIdForTransfermarktIdSafe(competitionId:ProfessionalCompetitionId,clubTransfermarktId:number){return leagueClubIdForTransfermarkt(competitionId,clubTransfermarktId)}
-function ClubLogo({club,size}:{club:LeagueClub;size:number}){return <span className={seasonStyles.logoWrap} style={{width:size,height:size}}><Image src={club.imageUrl} alt={`Escudo ${club.name}`} width={size} height={size} sizes={`${size}px`}/></span>}
+function ClubLogo({club,size}:{club:LeagueClub;size:number}){return <TeamBadge className={seasonStyles.logoWrap} name={club.name} src={club.imageUrl} transfermarktId={club.transfermarktId} color={club.color} size={size}/>}
 function TacticsView({club,opponent,isHome,competitionName,showStaffAdvice,tactic,onChange,lineupIds,benchIds,benchSize,eligiblePlayerIds,availabilityReasons,governance,workload,onSetRole,onApplySelection,trainingPlan,onTrainingPlanChange,onPlay}:{club:LeagueClub;opponent:LeagueClub;isHome:boolean;competitionName:string;showStaffAdvice:boolean;tactic:MatchTactic;onChange:(t:MatchTactic)=>void;lineupIds:string[];benchIds:string[];benchSize:number;eligiblePlayerIds?:string[];availabilityReasons?:Record<string,string>;governance?:{title:string;detail:string;rule:{notes:string[]}};workload:{level:string;score:number;detail:string;rotationRecommended:boolean};onSetRole:(id:string,role:MatchdayRole)=>void;onApplySelection:(lineupIds:string[],benchIds:string[])=>void;trainingPlan:TrainingPlan;onTrainingPlanChange:(plan:TrainingPlan)=>void;onPlay:()=>void}){return <TacticsSetupView club={club} opponent={opponent} isHome={isHome} competitionName={competitionName} showStaffAdvice={showStaffAdvice} tactic={tactic} onChange={onChange} lineupIds={lineupIds} benchIds={benchIds} benchSize={benchSize} eligiblePlayerIds={eligiblePlayerIds} availabilityReasons={availabilityReasons} governance={governance} workload={workload} onSetRole={onSetRole} onApplySelection={onApplySelection} trainingPlan={trainingPlan} onTrainingPlanChange={onTrainingPlanChange} onPlay={onPlay}/>}
 function SeasonEnd({season,standings,clubs,onNext}:{season:SeasonState;standings:LeagueStanding[];clubs:LeagueClub[];onNext:()=>void}){const champion=clubs.find(c=>c.id===season.championClubId),myPosition=standings.findIndex(s=>s.clubId===season.selectedClubId)+1,myStanding=standings.find(s=>s.clubId===season.selectedClubId)!;return <section className={`${styles.card} ${seasonStyles.seasonEnd}`}><Trophy/><span>TEMPORADA {season.year} CONCLUÍDA</span><h2>{champion?.name} é o campeão</h2><p>Você terminou em <b>{myPosition}º</b>, com <b>{myStanding.points} pontos</b>. Estatísticas, idade e desenvolvimento foram persistidos.</p><button onClick={onNext}><RotateCcw size={17}/> INICIAR TEMPORADA {season.year+1}</button></section>}
 function formatDate(iso?:string){if(!iso)return"Data a definir";try{return new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(`${iso}T12:00:00Z`))}catch{return iso}}

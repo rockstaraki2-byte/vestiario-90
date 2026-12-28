@@ -62,6 +62,26 @@ export function minimumSafeRosterSize(previousPlayerCount, { minimum = 18, reten
     : minimum);
 }
 
+export function assertRefreshCount(refreshedCount, snapshotName = "roster snapshot") {
+  if (!Number.isInteger(refreshedCount) || refreshedCount < 1) {
+    throw new Error(`${snapshotName}: no verified refresh completed; previous snapshot and timestamp must be preserved`);
+  }
+  return refreshedCount;
+}
+
+/** @param {Array<{id?: string, name?: string, players?: unknown[]}>} clubs @param {{expectedClubs?: number, minPlayersPerClub?: number, errors?: unknown[], snapshotName?: string}} [options] */
+export function assertVerifiedRosterRefresh(clubs, {
+  expectedClubs,
+  minPlayersPerClub = 1,
+  errors = [],
+  snapshotName = "roster snapshot",
+} = {}) {
+  if (Array.isArray(errors) && errors.length) {
+    throw new Error(`${snapshotName}: ${errors.length} club/profile fetch error(s); previous snapshot must be preserved`);
+  }
+  return assertRosterCoverage(clubs, { expectedClubs, minPlayersPerClub });
+}
+
 export async function writeSnapshotAtomically(filePath, contents, { validate = () => {} } = {}) {
   await validate(contents);
   await mkdir(dirname(filePath), { recursive: true });

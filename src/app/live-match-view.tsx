@@ -168,9 +168,9 @@ export default function LiveMatchView({
     <section className={liveStyles.scoreboard} aria-label="Placar da partida">
       <div className={liveStyles.matchMeta}><span>{liveCompetitionLabel(session.seed)}</span><b>{phase}</b></div>
       <div className={liveStyles.scoreLine}>
-        <div className={liveStyles.team}><TeamBadge name={home.name} src={home.imageUrl} size={42} /><b>{home.name}</b><small>{home.shortName}</small></div>
+        <div className={liveStyles.team}><TeamBadge name={home.name} src={home.imageUrl} transfermarktId={home.transfermarktId} color={home.color} size={42} /><b>{home.name}</b><small>{home.shortName}</small></div>
         <strong>{session.homeGoals}<i>–</i>{session.awayGoals}</strong>
-        <div className={liveStyles.team}><TeamBadge name={away.name} src={away.imageUrl} size={42} /><b>{away.name}</b><small>{away.shortName}</small></div>
+        <div className={liveStyles.team}><TeamBadge name={away.name} src={away.imageUrl} transfermarktId={away.transfermarktId} color={away.color} size={42} /><b>{away.name}</b><small>{away.shortName}</small></div>
       </div>
       <div className={liveStyles.clock} aria-live="polite">{session.phase === "halftime" ? "INT" : session.phase === "fulltime" ? "90′" : `${session.currentMinute}′`}</div>
       <div className={liveStyles.matchStats} aria-label="Estatísticas ao vivo">
