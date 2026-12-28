@@ -1,5 +1,5 @@
 import { SeededRng } from "./rng";
-import { PROFESSIONAL_COMPETITIONS, type ProfessionalCompetitionId } from "../data/brazil-2026/competitions";
+import { PROFESSIONAL_COMPETITIONS, type CompetitionClubRoster, type ProfessionalCompetitionId } from "../data/brazil-2026/competitions";
 import type { LeaguePlayer } from "./league";
 import type { SeasonState } from "./season";
 import { applyArrivalImpact, applyDepartureImpact } from "./social";
@@ -15,6 +15,8 @@ import {
   type MarketClubEconomy,
   type MarketPlayerProfile,
 } from "./market-realism";
+
+export type MarketExternalCompetitionId = ProfessionalCompetitionId | "CHN1";
 
 export type InternationalTarget = {
   id: string;
@@ -35,7 +37,7 @@ export type InternationalOffer = {
   direction: "Entrada" | "Saída";
   type?: "Compra" | "Empréstimo";
   externalClubName: string;
-  externalCompetitionId: ProfessionalCompetitionId;
+  externalCompetitionId: MarketExternalCompetitionId;
   playerId: string;
   playerName: string;
   targetId?: string;
@@ -60,7 +62,7 @@ export type InternationalDeal = {
   feeEur: number;
   kind: "Usuário" | "IA x IA";
   salaryBrlMonthly?: number;
-  buyerCompetitionId?: ProfessionalCompetitionId;
+  buyerCompetitionId?: MarketExternalCompetitionId;
   buyerBudgetBeforeEur?: number;
   buyerWageHeadroomBeforeBrlMonthly?: number;
   windowKey?: string;
@@ -81,7 +83,7 @@ export type InternationalSaga = {
   playerId: string;
   playerName: string;
   externalClubName: string;
-  externalCompetitionId: ProfessionalCompetitionId;
+  externalCompetitionId: MarketExternalCompetitionId;
   stage: InternationalSagaStage;
   createdDate: string;
   nextActionDate: string;
@@ -545,15 +547,33 @@ export function reviewInternationalIncomingByBoard(state: SeasonState, offerId: 
   return { state, message: `Diretoria de Futebol: ${offer.message}` };
 }
 
-function externalPool(activeCompetition: ProfessionalCompetitionId) {
-  return PROFESSIONAL_COMPETITIONS.flatMap((competition) =>
+export function internationalMarketBuyerPool(activeCompetition: ProfessionalCompetitionId) {
+  const realClubs = PROFESSIONAL_COMPETITIONS.flatMap((competition) =>
     competition.id === activeCompetition
       ? []
-      : competition.clubs.map((club) => ({ competitionId: competition.id, name: club.name, club })),
+      : competition.clubs.map((club) => ({ competitionId: competition.id, country: competition.country, name: club.name, club })),
   );
+  const chineseSuitors = [
+    { name: "Shanghai Port", marketValueEur: 240_000_000 },
+    { name: "Shandong Taishan", marketValueEur: 160_000_000 },
+    { name: "Beijing Guoan", marketValueEur: 120_000_000 },
+  ].map((buyer) => ({
+    competitionId: "CHN1" as const,
+    country: "China",
+    name: buyer.name,
+    monthlyWageSpendBrlMonthly: buyer.marketValueEur * 0.032,
+    club: { marketValueEur: buyer.marketValueEur, players: [] as CompetitionClubRoster["players"] },
+  }));
+  return [...realClubs, ...chineseSuitors];
 }
 
-type ExternalClubSnapshot = ReturnType<typeof externalPool>[number];
+type ExternalClubSnapshot = {
+  competitionId: MarketExternalCompetitionId;
+  country: string;
+  name: string;
+  club: Pick<CompetitionClubRoster, "marketValueEur" | "players">;
+  monthlyWageSpendBrlMonthly?: number;
+};
 
 function externalReputation(item: ExternalClubSnapshot) {
   return clamp(
@@ -564,12 +584,11 @@ function externalReputation(item: ExternalClubSnapshot) {
 }
 
 function externalClubEconomy(item: ExternalClubSnapshot, market?: InternationalMarketState, windowKey?: string, year?: number): MarketClubEconomy {
-  const competition = professionalCompetitionById(item.competitionId);
   const reputation = externalReputation(item);
-  const wageSpendBrlMonthly = estimateExternalWageSpendBrl(item.club.players);
+  const wageSpendBrlMonthly = item.monthlyWageSpendBrlMonthly ?? estimateExternalWageSpendBrl(item.club.players);
   const base = deriveClubEconomics({
     competitionId: item.competitionId,
-    country: competition.country,
+    country: item.country,
     reputation,
     clubMarketValueEur: item.club.marketValueEur,
     wageSpendBrlMonthly,
@@ -608,7 +627,7 @@ function externalPlayerProfile(item: ExternalClubSnapshot, player: ExternalClubS
     overall: baseOverall(player.marketValueEur, player.age),
     marketValueEur: player.marketValueEur,
     competitionId: item.competitionId,
-    country: professionalCompetitionById(item.competitionId).country,
+    country: item.country,
     clubReputation: externalReputation(item),
     clubMarketValueEur: item.club.marketValueEur,
     squadRole: (player.marketValueEur ?? 0) >= 5_000_000 ? "Titular" : "Rotação",
@@ -619,7 +638,7 @@ function externalPlayerProfile(item: ExternalClubSnapshot, player: ExternalClubS
 function targetPlayerProfile(target: InternationalTarget): MarketPlayerProfile {
   const competition = professionalCompetitionById(target.competitionId);
   const club = competition.clubs.find((item) => item.transfermarktId === target.clubTransfermarktId) ?? competition.clubs[0];
-  const snapshot = { competitionId: target.competitionId, name: club.name, club };
+  const snapshot = { competitionId: target.competitionId, country: competition.country, name: club.name, club };
   const player = club.players.find((item) => item.transfermarktId === target.playerTransfermarktId) ?? club.players[0];
   return externalPlayerProfile(snapshot, player);
 }
@@ -706,7 +725,7 @@ function processEntrySaga(state: SeasonState, market: InternationalMarketState, 
     return state;
   }
   if (saga.stage === "Contato internacional") {
-    const pool = externalPool(state.competitionId).filter((item) => item.name !== target.clubName);
+    const pool = internationalMarketBuyerPool(state.competitionId).filter((item) => item.name !== target.clubName);
     if (pool.length && rng.integer(1, 100) <= Math.min(70, 20 + Math.max(0, baseOverall(target.marketValueEur, target.age) - 70) * 2)) {
       saga.rivalClubName = pool[rng.integer(0, Math.min(20, pool.length - 1))].name;
     }
@@ -855,7 +874,7 @@ export function processInternationalMarketRound(state: SeasonState): SeasonState
     market.lastProcessedRound = state.currentRound;
     const rng = new SeededRng(`${state.baseSeed}:global-market:r${state.currentRound}`);
     const club = nextState.league.clubs.find((item) => item.id === nextState.selectedClubId)!;
-    const externals = externalPool(state.competitionId);
+    const externals = internationalMarketBuyerPool(state.competitionId);
     const outgoingThisWindow = market.offers.filter((offer) => offer.direction === "Saída" && offer.windowKey === windowKey).length;
     if (externals.length && club.players.length && shouldGenerateWindowMove(rng.integer(1, 100), outgoingThisWindow)) {
       const activePlayers = new Set(sagas(market).filter(active).map((saga) => saga.playerId));

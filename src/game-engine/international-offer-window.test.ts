@@ -3,6 +3,7 @@ import type { SeasonState } from "./season";
 import {
   createInternationalMarket,
   internationalIncomingOfferIsOpen,
+  internationalMarketBuyerPool,
   processInternationalMarketRound,
   respondInternationalIncoming,
 } from "./international-market";
@@ -15,6 +16,12 @@ describe("international incoming offer window", () => {
     expect(internationalIncomingOfferIsOpen(pendingOffer, "2026-10-01", "BRA1", 10)).toBe(false);
     expect(internationalIncomingOfferIsOpen(pendingOffer, "2026-08-15", "BRA1", 11)).toBe(false);
     expect(internationalIncomingOfferIsOpen({ ...pendingOffer, status: "Aceita" }, "2026-08-15", "BRA1", 10)).toBe(false);
+  });
+
+  it("includes Chinese clubs as transfer suitors without adding a playable league", () => {
+    const chineseBuyers = internationalMarketBuyerPool("BRA1").filter((buyer) => buyer.country === "China");
+    expect(chineseBuyers.map((buyer) => buyer.name)).toEqual(["Shanghai Port", "Shandong Taishan", "Beijing Guoan"]);
+    expect(chineseBuyers.every((buyer) => buyer.competitionId === "CHN1")).toBe(true);
   });
 
   it("expires stale offers in the processor and refuses a late acceptance", () => {
@@ -69,7 +76,7 @@ describe("international incoming offer window", () => {
           name: "Atacante",
           position: "ATA",
           age: 27,
-          marketValueEur: 25_000_000,
+          marketValueEur: 8_000_000,
           overall: 82,
           squadRole: "Titular",
           transferListed: false,

@@ -67,7 +67,7 @@ export function marketCompetitionTier(competitionId: string) {
   if (competitionId === "BRA2" || /(?:ENG|ESP|FRA)2$/.test(competitionId)) return 3;
   if (competitionId === "BRA1") return 4;
   if (["ENG1", "ESP1", "FRA1", "GER1", "ITA1"].includes(competitionId)) return 5;
-  if (["POR1", "USA1", "KSA1", "RUS1"].includes(competitionId)) return 4;
+  if (["POR1", "USA1", "KSA1", "RUS1", "CHN1"].includes(competitionId)) return 4;
   if (["POR2", "GER2", "ITA2"].includes(competitionId)) return 3;
   return 3;
 }
@@ -92,6 +92,7 @@ function countryPower(country?: string) {
     case "Arábia Saudita": return 8;
     case "Estados Unidos": return 5;
     case "Rússia": return 3;
+    case "China": return 5;
     default: return 0;
   }
 }
