@@ -1,10 +1,15 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      "@": new URL("./src", import.meta.url).pathname,
+    },
+  },
   test: {
     include: [
       "src/app/global-game-settings.test.ts",
-      "src/app/live-match-pitch-model.test.ts",
+      "src/app/live-match-view.test.tsx",
       "src/app/news-editorial.test.ts",
       "src/game-engine/calendar-world-sync.test.ts",
       "src/game-engine/continue-flow.test.ts",
