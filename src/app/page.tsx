@@ -1,3 +1,3 @@
-import Dashboard from "./page-v5";
+import Dashboard from "./dashboard";
 
 export default Dashboard;

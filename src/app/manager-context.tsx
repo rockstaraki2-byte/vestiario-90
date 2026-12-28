@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, Bell, BriefcaseBusiness, Building2, CalendarDays, ChevronRight, ClipboardList, Crown, Flag, Globe2, Home, Inbox, Landmark, LayoutGrid, MessageSquareText, Newspaper, Search, Settings, Shield, Sparkles, Trophy, UserRoundSearch, Users, X, type LucideIcon } from "lucide-react";
+import { ChevronRight, Search, Sparkles, Trophy, X } from "lucide-react";
 import { PROFESSIONAL_COMPETITIONS, professionalCompetitionById, type ProfessionalCompetitionId } from "@/data/brazil-2026/competitions";
 import { sortedStandings, type LeagueClub, type LeaguePlayer } from "@/game-engine/league";
 import { dressingRoomSummary } from "@/game-engine/people";
@@ -13,31 +13,12 @@ import PlayerProfileActions from "./player-profile-actions";
 import WorldEntityProfile from "./world-entity-profile";
 import StateEntityProfile from "./state-entity-profile";
 import { BRAZIL_STATE_2026_COMPETITIONS } from "@/data/world-2026/state-competitions.generated";
+import { FM_GROUPS } from "./manager-nav";
 import styles from "./fm-experience.module.css";
 
 export type FmEntity={type:"player"|"club"|"competition";id:string;competitionId?:ProfessionalCompetitionId;stateCompetitionId?:string};
 export const FM_ENTITY_EVENT="v90-fm-open-entity";
 export function openFmEntity(entity:FmEntity){window.dispatchEvent(new CustomEvent<FmEntity>(FM_ENTITY_EVENT,{detail:entity}));}
-
-type NavItem={label:string;icon:LucideIcon};
-type Group={label:string;icon:LucideIcon;items:NavItem[]};
-export const FM_GROUPS:Group[]=[
- {label:"Início",icon:Home,items:[{label:"Visão geral",icon:Home},{label:"Caixa de entrada",icon:Inbox},{label:"Calendário",icon:CalendarDays},{label:"Notícias",icon:Newspaper}]},
- {label:"Elenco",icon:Users,items:[{label:"Elenco",icon:Users},{label:"Planejamento",icon:ClipboardList},{label:"Vestiário",icon:MessageSquareText},{label:"Central de Dados",icon:BarChart3}]},
- {label:"Jogo",icon:LayoutGrid,items:[{label:"Táticas",icon:LayoutGrid},{label:"Classificação",icon:Trophy}]},
- {label:"Recrutamento",icon:UserRoundSearch,items:[{label:"Mercado",icon:UserRoundSearch}]},
- {label:"Clube",icon:Building2,items:[{label:"Clube",icon:Building2},{label:"Diretoria",icon:Landmark},{label:"Responsabilidades",icon:Shield},{label:"Gestão & Legado",icon:Crown}]},
- {label:"Mundo",icon:Globe2,items:[{label:"Mundo",icon:Globe2},{label:"Seleção",icon:Flag},{label:"Carreira",icon:BriefcaseBusiness},{label:"Mídia & Redes",icon:Bell},{label:"Configurações",icon:Settings}]},
-];
-export const FM_MOBILE_PRIMARY=["Visão geral","Elenco","Táticas","Calendário"] as const;
-
-export function FmSidebarNav({active,onNavigate,pendingEvents=0,pendingMedia=0}:{active:string;onNavigate:(screen:string)=>void;pendingEvents?:number;pendingMedia?:number}){
- const owner=FM_GROUPS.find(group=>group.items.some(item=>item.label===active))?.label??"Início",[manualGroup,setManualGroup]=useState<string|null>(null),group=manualGroup??owner,selected=FM_GROUPS.find(item=>item.label===group)??FM_GROUPS[0];
- const navigate=(label:string)=>{setManualGroup(null);onNavigate(label)};
- return <div className={styles.navShell}><div className={styles.primaryNav}>{FM_GROUPS.map(item=>{const Icon=item.icon,hot=item.items.some(child=>child.label===active);return <button key={item.label} className={hot?styles.primaryActive:""} onClick={()=>setManualGroup(item.label)}><Icon size={17}/><span>{item.label}</span></button>})}</div><div className={styles.secondaryNav}><small>{selected.label.toUpperCase()}</small>{selected.items.map(item=>{const Icon=item.icon,count=item.label==="Caixa de entrada"?pendingEvents:item.label==="Mídia & Redes"?pendingMedia:0;return <button key={item.label} className={active===item.label?styles.secondaryActive:""} onClick={()=>navigate(item.label)}><Icon size={16}/><span>{item.label}</span>{count>0&&<i>{Math.min(99,count)}</i>}</button>})}</div></div>
-}
-
-export function FmMobileMenu({active,onNavigate,pendingEvents=0,pendingMedia=0,onClose}:{active:string;onNavigate:(screen:string)=>void;pendingEvents?:number;pendingMedia?:number;onClose:()=>void}){return <div className={styles.mobileGroups}>{FM_GROUPS.map(group=>{const GroupIcon=group.icon;return <section key={group.label}><header><GroupIcon size={15}/><b>{group.label}</b></header><div>{group.items.filter(item=>!FM_MOBILE_PRIMARY.includes(item.label as typeof FM_MOBILE_PRIMARY[number])).map(item=>{const Icon=item.icon,count=item.label==="Caixa de entrada"?pendingEvents:item.label==="Mídia & Redes"?pendingMedia:0;return <button key={item.label} className={active===item.label?styles.mobileGroupActive:""} onClick={()=>{onNavigate(item.label);onClose()}}><Icon size={17}/><span>{item.label}</span>{count>0&&<i>{Math.min(99,count)}</i>}</button>})}</div></section>})}</div>}
 
 function groupFor(active:string){return FM_GROUPS.find(group=>group.items.some(item=>item.label===active))?.label??"Início"}
 type SearchResult={id:string;kind:string;title:string;detail:string;screen?:string;entity?:FmEntity};

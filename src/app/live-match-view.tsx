@@ -30,6 +30,7 @@ import {
 import { liveCompetitionLabel, playerCompetitionGoalsAtMoment } from "@/game-engine/match-presentation";
 import liveStyles from "./live-match.module.css";
 import { positionAwareSubstitutionAdvice } from "@/game-engine/staff-analytics";
+import { lineupPlacements } from "@/game-engine/tactics-layout";
 import { scoreAtMinute, type MatchdayParallelMatch } from "./matchday-context";
 import { cloneTactic, loadTacticalPlans, scenarioForMatch, suggestedTacticalPlan, type SavedTacticPlan } from "./tactical-library";
 import PlayerPhoto from "./player-photo";
@@ -62,12 +63,18 @@ export default function LiveMatchView({session,home,away,defaultSpeed,assistantT
   const subs=session.substitutions.filter(item=>item.side===userSide);
 
   const byId=useMemo(()=>new Map([...home.players,...away.players].map(player=>[player.id,player])),[home,away]);
+  const homePitchPlayers=useMemo(()=>lineupPlacements(session.homeLineupIds.map(id=>byId.get(id)).filter((player):player is LeaguePlayer=>Boolean(player)),normalizeTactic(session.homeTactic).formation,normalizeTactic(session.homeTactic).positions),[byId,session.homeLineupIds,session.homeTactic]);
+  const awayPitchPlayers=useMemo(()=>lineupPlacements(session.awayLineupIds.map(id=>byId.get(id)).filter((player):player is LeaguePlayer=>Boolean(player)),normalizeTactic(session.awayTactic).formation,normalizeTactic(session.awayTactic).positions),[byId,session.awayLineupIds,session.awayTactic]);
   const rank=(id:string)=>{const player=byId.get(id),positionRank=POSITIONS.indexOf(player?.position??"");return(positionRank<0?99:positionRank)*100-(player?.overall??0)};
   const lineup=[...lineupIds].sort((a,b)=>rank(a)-rank(b));
   const bench=[...benchIds].sort((a,b)=>rank(a)-rank(b));
 
   const momentum=(userSide==="home"?1:-1)*(session.momentumHome??0);
   const latestEvent=session.events[session.events.length-1];
+  const ballSide=latestEvent?.team==="home"||latestEvent?.team==="away"?latestEvent.team:(session.possessionHome+(session.momentumHome??0)*.08>=50?"home":"away");
+  const ballZone=latestEvent?.zone;
+  const ballX=ballZone==="left"?23:ballZone==="right"?77:ballZone==="center"?50:50+Math.sin(session.currentMinute*.72)*17;
+  const ballY=ballSide==="home"?(latestEvent?.type==="goal"||latestEvent?.type==="chance"?18:34):(latestEvent?.type==="goal"||latestEvent?.type==="chance"?82:66);
   const eventKinds=["goal","card","red_card","injury"];
   const homeEvents=session.events.filter(event=>event.team==="home"&&eventKinds.includes(event.type)).slice(-6).reverse();
   const awayEvents=session.events.filter(event=>event.team==="away"&&eventKinds.includes(event.type)).slice(-6).reverse();
@@ -142,6 +149,24 @@ export default function LiveMatchView({session,home,away,defaultSpeed,assistantT
       <div className={liveStyles.momentum}><small>MOMENTUM • {momentum>25?`${userClub.shortName} domina`:momentum<-25?"adversário domina":"equilibrado"}</small><div><i/><em style={{left:momentum>=0?"50%":`${50+momentum/2}%`,width:`${Math.abs(momentum)/2}%`}}/></div></div>
       <div className={liveStyles.transport}>{session.phase==="pre_match"?<button className={liveStyles.primary} onClick={start}><Play size={15}/> COMEÇAR</button>:session.phase==="fulltime"?<button className={liveStyles.primary} disabled={finishing} onClick={finish}>{finishing?"PROCESSANDO...":"VER PÓS-JOGO"} <ChevronRight size={16}/></button>:session.phase!=="halftime"?<button className={liveStyles.playPause} disabled={required.length>0} onClick={()=>setRunning(value=>!value)}>{running?<><Pause size={15}/> PAUSAR</>:<><Play size={15}/> CONTINUAR</>}</button>:null}{session.phase!=="pre_match"&&session.phase!=="fulltime"&&<div className={liveStyles.speed}><Gauge size={15}/>{(["slow","normal","fast","very_fast"] as MatchSpeed[]).map(value=><button key={value} className={speed===value?liveStyles.speedActive:""} onClick={()=>setSpeed(value)}>{SPEED_LABEL[value]}</button>)}</div>}</div>
     </section>
+
+    <section className={liveStyles.pitchPanel} aria-label="Campo 2D da partida">
+      <header className={liveStyles.pitchHeader}><div><span>CAMPO 2D</span><b>{session.phase==="pre_match"?"Escalações confirmadas":`${ballSide==="home"?home.shortName:away.shortName} com a posse`}</b></div><small>{session.phase==="pre_match"?"Formações e numeração":latestEvent?.zone?`Bola pelo ${latestEvent.zone==="left"?"lado esquerdo":latestEvent.zone==="right"?"lado direito":"corredor central"}`:"A bola circula no meio-campo"}</small></header>
+      <div className={liveStyles.pitch}>
+        <div className={liveStyles.pitchStripe}/><div className={liveStyles.pitchHalfway}/><div className={liveStyles.pitchCenterCircle}/><div className={`${liveStyles.pitchBox} ${liveStyles.pitchHomeBox}`}/><div className={`${liveStyles.pitchBox} ${liveStyles.pitchAwayBox}`}/><div className={`${liveStyles.pitchGoal} ${liveStyles.pitchHomeGoal}`}/><div className={`${liveStyles.pitchGoal} ${liveStyles.pitchAwayGoal}`}/>
+        {homePitchPlayers.map(({player,point},index)=><span key={`home-${player.id}`} className={`${liveStyles.pitchPlayer} ${liveStyles.pitchHomePlayer}`} style={{left:`${point.x}%`,top:`${point.y}%`}} title={`${player.name} • ${player.position}`} aria-label={`${player.name}, ${player.position}`}><b>{index+1}</b></span>)}
+        {awayPitchPlayers.map(({player,point},index)=><span key={`away-${player.id}`} className={`${liveStyles.pitchPlayer} ${liveStyles.pitchAwayPlayer}`} style={{left:`${point.x}%`,top:`${100-point.y}%`}} title={`${player.name} • ${player.position}`} aria-label={`${player.name}, ${player.position}`}><b>{index+1}</b></span>)}
+        <i className={liveStyles.pitchBall} style={{left:`${ballX}%`,top:`${ballY}%`}} aria-label="Bola"/>
+      </div>
+      <div className={liveStyles.pitchLegend}><span><i className={liveStyles.homeLegendDot}/>{home.shortName}</span><span><i className={liveStyles.awayLegendDot}/>{away.shortName}</span><small>O campo acompanha o minuto e os eventos da narração.</small></div>
+    </section>
+
+    {session.phase!=="pre_match"&&session.phase!=="fulltime"&&<section className={liveStyles.quickOrders}><header><span>ORDENS RÁPIDAS</span><small>Ajustes imediatos durante o jogo</small></header><div>
+      <button onClick={()=>change({pressing:Math.min(90,tactic.pressing+12),defensiveLine:"Alta"})}>Pressão alta</button>
+      <button onClick={()=>change({tempo:Math.min(90,tactic.tempo+12)})}>Acelerar</button>
+      <button onClick={()=>change({mentality:"Ofensiva",width:"Ampla"})}>Buscar o gol</button>
+      <button onClick={()=>change({mentality:"Defensiva",defensiveLine:"Baixa",tempo:Math.max(35,tactic.tempo-10)})}>Fechar espaços</button>
+    </div></section>}
 
     {session.phase!=="pre_match"&&parallelMatches.length>0&&<OtherScores matches={parallelMatches} minute={session.phase==="fulltime"?90:session.currentMinute}/>}    
     {required.length>0&&<div className={liveStyles.injuryStop}><ShieldAlert/><div><b>TROCA OBRIGATÓRIA</b><span>{required.map(id=>byId.get(id)?.name).filter(Boolean).join(", ")}</span></div></div>}

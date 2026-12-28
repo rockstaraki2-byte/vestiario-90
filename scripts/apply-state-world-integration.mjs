@@ -1,6 +1,6 @@
 import{readFile,writeFile}from"node:fs/promises";
 async function patch(path,mutate){const before=await readFile(path,"utf8"),after=mutate(before);if(after===before)throw new Error(`No changes applied to ${path}`);await writeFile(path,after)}
-await patch("src/app/fm-nav.tsx",content=>{
+await patch("src/app/manager-context.tsx",content=>{
  let c=content;
  c=c.replace('import WorldEntityProfile from "./world-entity-profile";','import WorldEntityProfile from "./world-entity-profile";\nimport StateEntityProfile from "./state-entity-profile";\nimport { BRAZIL_STATE_2026_COMPETITIONS } from "@/data/world-2026/state-competitions.generated";');
  c=c.replace('export type FmEntity={type:"player"|"club"|"competition";id:string;competitionId?:ProfessionalCompetitionId};','export type FmEntity={type:"player"|"club"|"competition";id:string;competitionId?:ProfessionalCompetitionId;stateCompetitionId?:string};');

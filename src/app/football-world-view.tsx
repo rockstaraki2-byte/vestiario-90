@@ -16,7 +16,7 @@ import NationalWorldBrowser from "./national-world-browser";
 import StateChampionshipBrowser from "./state-championship-browser";
 import SeasonLegacyPanel from "./season-legacy-panel";
 import WorldAwardsPanel from "./world-awards-panel";
-import { openFmEntity } from "./fm-nav";
+import { openFmEntity } from "./manager-context";
 import styles from "./football-world-view.module.css";
 
 type Tab="Ligas"|"Competições"|"Seleções"|"Técnicos"|"Prêmios";

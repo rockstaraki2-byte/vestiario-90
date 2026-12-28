@@ -4,7 +4,7 @@ import Image from"next/image";
 import{useMemo,useState}from"react";
 import{MapPinned,Shield,Trophy}from"lucide-react";
 import{BRAZIL_STATE_2026_COMPETITIONS,BRAZIL_STATE_2026_META,BRAZIL_STATE_2026_SYNC_ERRORS}from"@/data/world-2026/state-competitions.generated";
-import{openFmEntity}from"./fm-nav";
+import{openFmEntity}from"./manager-context";
 import styles from"./football-world-view.module.css";
 
 export default function StateChampionshipBrowser(){

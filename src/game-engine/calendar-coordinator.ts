@@ -17,7 +17,7 @@ function priority(kind:string){return kind==="Continental"?4:3;}
 function roundForDate(state:SeasonState,date:string){const dates=[...(state.worldCompetitions.roundDates??[])].sort((a,b)=>a.date.localeCompare(b.date));return dates.find(item=>item.date>=date)?.round??dates.at(-1)?.round??state.currentRound;}
 function cupIndex(state:SeasonState){const index=new Map<string,string[]>();for(const tournament of state.worldCompetitions.tournaments)for(const match of tournament.matches.filter(item=>!item.played)){for(const key of cupKeys(match))index.set(key,[...(index.get(key)??[]),match.date]);}return index;}
 function nearAny(index:Map<string,string[]>,keys:string[],date:string,minGap=MIN_CLUB_GAP){return keys.some(key=>(index.get(key)??[]).some(item=>dayDistance(item,date)<minGap));}
-function clone(state:SeasonState):SeasonState{return{...state,league:{...state.league,fixtures:state.league.fixtures.map(fixture=>({...fixture}))},worldCompetitions:structuredClone(state.worldCompetitions),worldLeagues:structuredClone(state.worldLeagues)};}
+function clone(state:SeasonState):SeasonState{return{...state,league:{...state.league,fixtures:state.league.fixtures.map(fixture=>({...fixture}))},worldCompetitions:structuredClone(state.worldCompetitions),worldLeagues:{...state.worldLeagues}};}
 function internationalReason(state:SeasonState,date:string){const window=internationalWindowForDate(date,state.year);return window?`${window.label}: ${window.reason}`:undefined;}
 function candidateOffsets(blocked:boolean){if(blocked)return Array.from({length:SEARCH_DAYS},(_,index)=>index+1);const offsets:number[]=[];for(let delta=1;delta<=SEARCH_DAYS;delta++){offsets.push(delta);if(delta<=14)offsets.push(-delta);}return offsets;}
 
@@ -80,20 +80,22 @@ function repairControlledClubSchedule(state:SeasonState){
   if(pending[0])state.currentRound=pending[0].round;
 }
 
-function parallelKeys(league:{teams:Array<{id:string;name:string}>},fixture:LeagueFixture){const names=[league.teams.find(team=>team.id===fixture.homeClubId)?.name,league.teams.find(team=>team.id===fixture.awayClubId)?.name].filter(Boolean) as string[];return names.map(name=>`name:${normalize(name)}`);}
+function parallelKeys(teamNames:Map<string,string>,fixture:LeagueFixture){const names=[teamNames.get(fixture.homeClubId),teamNames.get(fixture.awayClubId)].filter(Boolean) as string[];return names.map(name=>`name:${normalize(name)}`);}
 function coordinateParallelLeagues(state:SeasonState){
-  const cups=cupIndex(state);
-  for(const league of Object.values(state.worldLeagues.leagues)){
-    if(!league)continue;
-    const clubDates=new Map<string,string[]>();
+  const cups=cupIndex(state);let nextWorldLeagues=state.worldLeagues,nextLeagues=state.worldLeagues.leagues,worldCopied=false,leaguesCopied=false;
+  for(const id of Object.keys(state.worldLeagues.leagues)){
+    const league=state.worldLeagues.leagues[id as keyof typeof state.worldLeagues.leagues];if(!league)continue;
+    const clubDates=new Map<string,string[]>(),teamNames=new Map(league.teams.map(team=>[team.id,team.name]));let fixtures=league.fixtures,fixturesCopied=false;
     for(const fixture of league.fixtures.filter(item=>!item.played).sort((a,b)=>(a.date??"").localeCompare(b.date??""))){
       if(!fixture.date)continue;
-      const keys=parallelKeys(league,fixture),original=fixture.date,blocked=isClubDateBlockedByInternationalWindow(original,state.year),conflict=blocked||nearAny(cups,keys,original,MIN_CLUB_GAP);let date=original;
+      const keys=parallelKeys(teamNames,fixture),original=fixture.date,blocked=isClubDateBlockedByInternationalWindow(original,state.year),conflict=blocked||nearAny(cups,keys,original,MIN_CLUB_GAP);let date=original;
       if(conflict){for(let delta=1;delta<=SEARCH_DAYS;delta++){const candidate=dateAdd(original,delta);if(isClubDateBlockedByInternationalWindow(candidate,state.year))continue;const noCup=!nearAny(cups,keys,candidate,MIN_CLUB_GAP),noLeague=keys.every(key=>(clubDates.get(key)??[]).every(other=>dayDistance(other,candidate)>=MIN_CLUB_GAP));if(noCup&&noLeague){date=candidate;break;}}}
-      if(date!==original){fixture.originalDate=fixture.originalDate??original;fixture.date=date;fixture.rescheduledReason=blocked?`${internationalReason(state,original)} Liga remarcada.`:"Partida de liga remarcada para preservar intervalo entre compromissos.";}
+      if(date!==original){if(!fixturesCopied){fixtures=[...league.fixtures];fixturesCopied=true;}const fixtureIndex=league.fixtures.indexOf(fixture);fixtures[fixtureIndex]={...fixture,originalDate:fixture.originalDate??original,date,rescheduledReason:blocked?`${internationalReason(state,original)} Liga remarcada.`:"Partida de liga remarcada para preservar intervalo entre compromissos."};}
       for(const key of keys)clubDates.set(key,[...(clubDates.get(key)??[]),date]);
     }
+    if(fixturesCopied){if(!leaguesCopied){nextLeagues={...nextLeagues};leaguesCopied=true;}if(!worldCopied){nextWorldLeagues={...nextWorldLeagues,leagues:nextLeagues};worldCopied=true;}nextLeagues[id as keyof typeof nextLeagues]={...league,fixtures};}
   }
+  if(worldCopied)state.worldLeagues=nextWorldLeagues;
 }
 
 export type ClubCommitment={

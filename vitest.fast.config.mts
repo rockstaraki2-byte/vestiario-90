@@ -1,0 +1,19 @@
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    include: [
+      "src/app/global-game-settings.test.ts",
+      "src/app/news-editorial.test.ts",
+      "src/game-engine/calendar-world-sync.test.ts",
+      "src/game-engine/game-preferences.test.ts",
+      "src/game-engine/live-match.test.ts",
+      "src/game-engine/live-match-performance.test.ts",
+      "src/game-engine/match.test.ts",
+      "src/game-engine/rng.test.ts",
+      "src/game-engine/squad-selection.test.ts",
+      "src/game-engine/tactics-layout.test.ts",
+      "src/game-engine/world-leagues-realism.test.ts",
+    ],
+  },
+});

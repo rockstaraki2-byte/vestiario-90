@@ -80,6 +80,10 @@ export default function TacticsSetupView({club,opponent,isHome,competitionName,s
    <button className={styles.commandPlay} disabled={!selectionReady} onClick={onPlay}><Play size={15} fill="currentColor"/><span>{selectionReady?"IR PARA A PARTIDA":validLineupIds.length!==11?`XI ${validLineupIds.length}/11`:`BANCO ${validBenchIds.length}/${requiredBench}`}</span></button>
   </section>
 
+  <section className={styles.bichoSlip} aria-label="Nota do bicho da rodada">
+   <span>BICHO DA RODADA</span><b>Concentração e três pontos</b><small>Folclore de vestiário • não altera o caixa nem as finanças da carreira.</small>
+  </section>
+
   <nav className={styles.mobileTabs}>{MOBILE_TABS.map(tab=><button key={tab} className={mobileTab===tab?styles.mobileTabActive:""} onClick={()=>setMobileTab(tab)}>{tab==="Campo"?<Move/>:tab==="Tática"?<SlidersHorizontal/>:tab==="Escalação"?<Users/>:<Lightbulb/>}<span>{tab}</span></button>)}</nav>
 
   <div className={styles.layout}>

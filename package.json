@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "vitest run --config vitest.fast.config.mts",
+    "test:fast": "vitest run --config vitest.fast.config.mts",
+    "test:full": "vitest run",
     "test:stability": "vitest run --config vitest.stability.config.ts",
     "test:watch": "vitest"
   },

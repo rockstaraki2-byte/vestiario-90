@@ -8,7 +8,7 @@ import { agentProfile, playerMemoryBalance } from "@/game-engine/immersion";
 import { getSelectedClub, type SeasonState } from "@/game-engine/season";
 import room from "./dressing-room.module.css";
 
-export default function DressingRoomView({season,onConversation}:{season:SeasonState;onConversation:(playerId:string,action:ConversationAction)=>void}){
+export default function DressingRoomView({season,onConversation,onTransferList}:{season:SeasonState;onConversation:(playerId:string,action:ConversationAction)=>void;onTransferList?:(playerId:string)=>void}){
   const club=getSelectedClub(season),summary=dressingRoomSummary(club,season.currentRound);
   const [selectedId,setSelectedId]=useState<string>(()=>summary.concerns[0]?.id??summary.leaders[0]?.id??club.players[0]?.id??"");
   const selected=club.players.find(p=>p.id===selectedId)??club.players[0],concern=selected?playerConcern(selected,season.currentRound):null,activePromise=selected?.promises?.find(p=>p.status==="Ativa"),social=selected?socialDetailsForPlayer(club,selected.id):null,socialLeader=social?.group?club.players.find(p=>p.id===social.group!.leaderId):undefined,memory=selected?playerMemoryBalance(selected,season.livingWorld):null,agent=selected?agentProfile(selected):null;
@@ -37,6 +37,14 @@ export default function DressingRoomView({season,onConversation}:{season:SeasonS
       {selected&&<section className={`${room.card} ${room.conversationCard}`}>
         <header><div><b>CONVERSA INDIVIDUAL</b><small>{selected.position} • {selected.squadRole} • {selected.personality}</small></div><span>{relationshipTone}</span></header>
         <div className={room.playerHead}><div className={room.avatar}>{selected.name.split(" ").slice(0,2).map(x=>x[0]).join("")}</div><div><span className={room.playerKicker}>RELAÇÃO COM O TREINADOR</span><h2>{selected.name}</h2><p>{concern??"Sem questão urgente. Você ainda pode fortalecer a relação e antecipar problemas."}</p></div></div>
+        <div className={room.dossier}>
+          <div><small>OVR / POT</small><b>{selected.overall} <i>→</i> {selected.potential}</b><span>projeção de desenvolvimento</span></div>
+          <div><small>IDADE / POSIÇÃO</small><b>{selected.age} anos • {selected.position}</b><span>{selected.squadRole} • {selected.personality}</span></div>
+          <div><small>CONDIÇÃO / FADIGA</small><b>{selected.condition}% / {selected.fatigue}%</b><span>{selected.status}</span></div>
+          <div><small>CONTRATO</small><b>Até {selected.contract.endYear}</b><span>{brl(selected.contract.salaryBrlMonthly)}/mês • {selected.contract.agentName}</span></div>
+          <div><small>VALOR DE MERCADO</small><b>{selected.marketValueEur?eur(selected.marketValueEur):"Sem avaliação"}</b><span>{selected.transferListed?"Na lista de transferências":selected.wantsToLeave?"Pensa em sair":"Vínculo ativo"}</span></div>
+          <div><small>DESEMPENHO</small><b>{selected.appearances} jogos • {selected.minutes} min</b><span>{selected.goals} gols • {selected.assists} assistências • nota {selected.ratedMatches?selected.averageRating.toFixed(2):"—"}</span></div>
+        </div>
         <div className={room.meters}><Meter label="Satisfação" value={selected.happiness}/><Meter label="Confiança no treinador" value={selected.managerTrust}/><Meter label="Moral" value={selected.morale}/></div>
         <div className={room.usage}><span><b>{selected.starts}</b> titular</span><span><b>{selected.appearances}</b> jogos</span><span><b>{selected.minutes}</b> min</span></div>
         <div className={room.socialProfile}>
@@ -48,7 +56,7 @@ export default function DressingRoomView({season,onConversation}:{season:SeasonS
         {memory&&<div className={room.promise}><div className={room.promiseHead}><History size={16}/><b>Memória com o treinador • {memory.label}</b><span>{memory.score}/100</span></div>{memory.memories.length?<div className={room.memoryList}>{memory.memories.slice(0,3).map(item=><small key={item.id}><b>R{item.round}</b> • {item.title} — {item.detail}</small>)}</div>:<small>A relação ainda não acumulou episódios marcantes.</small>}</div>}
         {agent&&<div className={room.promise}><div className={room.promiseHead}><BriefcaseBusiness size={16}/><b>Empresário • {agent.name}</b></div><span>{agent.style} • influência {agent.influence}/100 • relação {agent.relationship}/100</span><small>{agent.headline} Prioridade atual: {agent.priority}.</small></div>}
         {activePromise&&<div className={room.promise}><b>Promessa ativa • Mais minutos</b><span>{activePromise.progressAppearances}/{activePromise.targetAppearances} participações • prazo rodada {activePromise.deadlineRound}</span></div>}
-        <div className={room.actions}>{actions.map(action=><button key={action} disabled={selected.lastConversationRound===season.currentRound||(action==="Prometer minutos"&&Boolean(activePromise))} onClick={()=>onConversation(selected.id,action)}>{action}</button>)}</div>
+        <div className={room.actions}>{actions.map(action=><button key={action} disabled={selected.lastConversationRound===season.currentRound||(action==="Prometer minutos"&&Boolean(activePromise))} onClick={()=>onConversation(selected.id,action)}>{action}</button>)}{onTransferList&&<button className={selected.transferListed?room.listedAction:""} onClick={()=>onTransferList(selected.id)}>{selected.transferListed?"Retirar da lista":"Listar para transferência"}</button>}</div>
         {selected.lastConversationRound===season.currentRound&&<small className={room.locked}>Você já conversou com este jogador nesta rodada.</small>}
       </section>}
     </div>
@@ -72,4 +80,6 @@ export default function DressingRoomView({season,onConversation}:{season:SeasonS
 
 function Meter({label,value}:{label:string;value:number}){return <label><span>{label}<b>{value}%</b></span><i><em style={{width:`${value}%`}}/></i></label>}
 function roleWeight(role:string){return role==="Líder"?0:role==="Titular"?1:role==="Rotação"?2:role==="Promessa"?3:4}
+function brl(value:number){return new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0}).format(value)}
+function eur(value:number){return value>=1_000_000?`€ ${(value/1_000_000).toLocaleString("pt-BR",{maximumFractionDigits:1})} mi`:`€ ${Math.round(value/1_000).toLocaleString("pt-BR")} mil`}
 function Relation({relation,playerName,onSelect}:{relation:SocialRelation;playerName:(id:string)=>string;onSelect:(id:string)=>void}){return <article className={relation.kind==="Rivalidade"?room.rivalRelation:room.friendRelation}><button onClick={()=>onSelect(relation.playerAId)}>{playerName(relation.playerAId)}</button><span>{relation.kind==="Rivalidade"?"×":"↔"}<b>{Math.abs(relation.score)}</b></span><button onClick={()=>onSelect(relation.playerBId)}>{playerName(relation.playerBId)}</button></article>}

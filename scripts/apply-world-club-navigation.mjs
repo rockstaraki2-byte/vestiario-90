@@ -3,7 +3,7 @@ import {readFile,writeFile} from "node:fs/promises";
 async function edit(path,fn){const before=await readFile(path,"utf8"),after=fn(before);if(after===before)throw new Error(`No changes applied to ${path}`);await writeFile(path,after);}
 function mustReplace(text,from,to,label){if(!text.includes(from))throw new Error(`Pattern not found: ${label}`);return text.replace(from,to);}
 
-await edit("src/app/fm-nav.tsx",text=>{
+await edit("src/app/manager-context.tsx",text=>{
  text=mustReplace(text,'import { professionalCompetitionById } from "@/data/brazil-2026/competitions";','import { PROFESSIONAL_COMPETITIONS, professionalCompetitionById, type ProfessionalCompetitionId } from "@/data/brazil-2026/competitions";','fm competitions import');
  text=mustReplace(text,'import PlayerPhoto from "./player-photo";','import PlayerPhoto from "./player-photo";\nimport WorldEntityProfile from "./world-entity-profile";','world profile import');
  text=mustReplace(text,'export type FmEntity={type:"player"|"club"|"competition";id:string};','export type FmEntity={type:"player"|"club"|"competition";id:string;competitionId?:ProfessionalCompetitionId};','entity competition context');
@@ -17,7 +17,7 @@ await edit("src/app/fm-nav.tsx",text=>{
 
 await edit("src/app/football-world-view.tsx",text=>{
  text=mustReplace(text,'import { useState } from "react";','import Image from "next/image";\nimport { useState } from "react";','next image import');
- text=mustReplace(text,'import WorldAwardsPanel from "./world-awards-panel";','import WorldAwardsPanel from "./world-awards-panel";\nimport { openFmEntity } from "./fm-nav";','entity navigation import');
+ text=mustReplace(text,'import WorldAwardsPanel from "./world-awards-panel";','import WorldAwardsPanel from "./world-awards-panel";\nimport { openFmEntity } from "./manager-context";','entity navigation import');
  text=mustReplace(text,'teamName=(id:string)=>leagueTeams.find(t=>t.id===id)?.shortName??leagueTeams.find(t=>t.id===id)?.name??id;','teamName=(id:string)=>leagueTeams.find(t=>t.id===id)?.shortName??leagueTeams.find(t=>t.id===id)?.name??id,teamFor=(id:string)=>leagueTeams.find(t=>t.id===id),openTeam=(id:string)=>openFmEntity({type:"club",id,competitionId:leagueId});','world team helpers');
  text=mustReplace(text,'<div><b>{teamName(row.clubId)}</b>{zone&&<small className={styles.zone} data-tone={zone.tone}>{zone.label}</small>}</div>','<div><button className={styles.clubLink} onClick={()=>openTeam(row.clubId)}>{teamFor(row.clubId)&&<Image src={teamFor(row.clubId)!.imageUrl||"/generic-club.svg"} alt={teamName(row.clubId)} width={24} height={24}/>}<b>{teamName(row.clubId)}</b></button>{zone&&<small className={styles.zone} data-tone={zone.tone}>{zone.label}</small>}</div>','clickable standings club');
  text=text.replaceAll('<b>{teamName(f.homeClubId)}</b>','<button className={styles.fixtureClub} onClick={()=>openTeam(f.homeClubId)}>{teamFor(f.homeClubId)&&<Image src={teamFor(f.homeClubId)!.imageUrl||"/generic-club.svg"} alt={teamName(f.homeClubId)} width={22} height={22}/>}<b>{teamName(f.homeClubId)}</b></button>');

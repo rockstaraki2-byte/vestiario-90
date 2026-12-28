@@ -3,6 +3,7 @@ export type StaffOwner="Treinador"|"Adjunto";
 export type FootballOwner="Treinador"|"Diretor de futebol";
 export type YouthOwner="Treinador"|"Responsável pela base";
 export type LandingScreen="Visão geral"|"Caixa de entrada"|"Calendário"|"Clube";
+export type ManagementMode="direct"|"complete";
 
 export type GamePreferences={
  responsibilities:{
@@ -44,28 +45,61 @@ export const DEFAULT_GAME_PREFERENCES:GamePreferences={
  general:{autoSave:true,landingScreen:"Visão geral",autoOpenDecisions:true,autoOpenPressConferences:true},
 };
 
-const GLOBAL_SETTINGS_KEY="v90:global-game-settings:1";
+export const GLOBAL_GAME_SETTINGS_STORAGE_KEY="v90:global-game-settings:1";
 
-function globalGeneralPreferences():Partial<GamePreferences["general"]>{
- if(typeof window==="undefined")return{};
+type StoredGlobalGameSettings={general?:Partial<GamePreferences["general"]>;managementMode?:unknown};
+type GlobalGameSettingsValues={general:Partial<GamePreferences["general"]>;managementMode:ManagementMode};
+
+export function normalizeManagementMode(value:unknown):ManagementMode{
+ return value==="direct"?"direct":"complete";
+}
+
+function readGlobalGameSettings():GlobalGameSettingsValues{
+ if(typeof window==="undefined"||typeof localStorage==="undefined")return{general:{},managementMode:"complete"};
  try{
-  const parsed=JSON.parse(localStorage.getItem(GLOBAL_SETTINGS_KEY)??"{}") as {general?:Partial<GamePreferences["general"]>};
-  return parsed.general??{};
- }catch{return{}}
+  const parsed=JSON.parse(localStorage.getItem(GLOBAL_GAME_SETTINGS_STORAGE_KEY)??"{}") as StoredGlobalGameSettings;
+  return{general:parsed.general??{},managementMode:normalizeManagementMode(parsed.managementMode)};
+ }catch{return{general:{},managementMode:"complete"}}
+}
+
+export function responsibilitiesForManagementMode(mode:ManagementMode):GamePreferences["responsibilities"]{
+ if(mode==="direct")return{
+  matchSelection:"Treinador",
+  training:"Adjunto",
+  pressConferences:"Adjunto",
+  teamTalks:"Adjunto",
+  transferTargets:"Treinador",
+  contractRenewals:"Diretor de futebol",
+  outgoingTransfers:"Treinador",
+  scouting:"Diretor de futebol",
+  youthDevelopment:"Responsável pela base",
+ };
+ return{
+  matchSelection:"Treinador",
+  training:"Treinador",
+  pressConferences:"Treinador",
+  teamTalks:"Treinador",
+  transferTargets:"Treinador",
+  contractRenewals:"Treinador",
+  outgoingTransfers:"Treinador",
+  scouting:"Treinador",
+  youthDevelopment:"Treinador",
+ };
 }
 
 export function createGamePreferences():GamePreferences{
+ const global=readGlobalGameSettings();
  return{
-  responsibilities:{...DEFAULT_GAME_PREFERENCES.responsibilities},
+  responsibilities:responsibilitiesForManagementMode(global.managementMode),
   match:{...DEFAULT_GAME_PREFERENCES.match},
-  general:{...DEFAULT_GAME_PREFERENCES.general,...globalGeneralPreferences()},
+  general:{...DEFAULT_GAME_PREFERENCES.general,...global.general},
  };
 }
 export function hydrateGamePreferences(value?:Partial<GamePreferences>):GamePreferences{
- const base=createGamePreferences();
+ const global=readGlobalGameSettings();
  return{
-  responsibilities:{...base.responsibilities,...(value?.responsibilities??{})},
-  match:{...base.match,...(value?.match??{})},
-  general:{...base.general,...(value?.general??{}),...globalGeneralPreferences()},
+  responsibilities:responsibilitiesForManagementMode(global.managementMode),
+  match:{...DEFAULT_GAME_PREFERENCES.match,...(value?.match??{})},
+  general:{...DEFAULT_GAME_PREFERENCES.general,...(value?.general??{}),...global.general},
  };
 }

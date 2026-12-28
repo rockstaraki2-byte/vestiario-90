@@ -1,15 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { Activity, CalendarDays, ChevronRight, Clock3, Dumbbell, Shield, Sparkles, Target, UsersRound } from "lucide-react";
+import { Activity, CalendarDays, ChevronRight, Clock3, Dumbbell, Play, Shield, Sparkles, Target, UsersRound } from "lucide-react";
 import { sortedStandings } from "@/game-engine/league";
 import { dressingRoomSummary } from "@/game-engine/people";
 import { getSelectedClub, type SeasonState } from "@/game-engine/season";
 import { clubCommitments, nextClubCommitment } from "@/game-engine/calendar-coordinator";
-import { openFmEntity } from "./fm-nav";
+import { openFmEntity } from "./manager-context";
 import styles from "./fm-experience.module.css";
 
-export default function ManagerPortal({season,onNavigate}:{season:SeasonState;onNavigate:(screen:string)=>void}){
+export default function ManagerPortal({season,onNavigate,onContinue}:{season:SeasonState;onNavigate:(screen:string)=>void;onContinue:()=>void}){
  const club=getSelectedClub(season),table=sortedStandings(season.league),row=table.find(item=>item.clubId===club.id),position=Math.max(1,table.findIndex(item=>item.clubId===club.id)+1),pending=season.livingWorld.inbox.filter(item=>!item.resolved),summary=dressingRoomSummary(club,season.currentRound),advice=assistantAdvice(season),next=nextClubCommitment(season),opponent=next?.opponentClubId?season.league.clubs.find(item=>item.id===next.opponentClubId):undefined;
  const condition=average(club.players.map(player=>player.condition)),fatigue=average(club.players.map(player=>player.fatigue)),mood=Math.round((summary.avgHappiness+summary.avgTrust+summary.unity)/3),pressure=season.livingWorld.mediaPressure,form=season.recentForm.slice(-5);
  return <div className={styles.portal}>
@@ -26,8 +26,8 @@ export default function ManagerPortal({season,onNavigate}:{season:SeasonState;on
     </div>
    </div>
    <div className={styles.heroActions}>
-    <button className={styles.heroPrimary} onClick={()=>onNavigate(advice.target)}><Sparkles size={17}/><span><small>LEITURA DA COMISSÃO</small><b>{advice.title}</b><em>{advice.detail}</em></span><ChevronRight size={16}/></button>
-    <button className={styles.heroSecondary} onClick={()=>onNavigate("Calendário")}><CalendarDays size={16}/><span><small>AGENDA DO CLUBE</small><b>Ver calendário</b></span><ChevronRight size={15}/></button>
+    <button className={styles.heroPrimary} onClick={onContinue}><Play size={17} fill="currentColor"/><span><small>CONTINUAR CARREIRA</small><b>Até a próxima decisão ou jogo</b><em>O calendário para quando o clube precisar de você.</em></span><ChevronRight size={16}/></button>
+    <button className={styles.heroSecondary} onClick={()=>onNavigate(advice.target)}><Sparkles size={16}/><span><small>SUGESTÃO DA COMISSÃO</small><b>{advice.title}</b></span><ChevronRight size={15}/></button>
    </div>
   </section>
 
